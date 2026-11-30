@@ -35,6 +35,7 @@ nesta pasta.
 | Mudar horário de uma loja      | `js/config.js` → `lojas[].horarios`                           |
 | Feriado ou dia fechado         | `js/config.js` → `datasEspeciais` (`'feriado'` ou `'fechado'`) |
 | Trocar o número do WhatsApp    | `js/config.js` → `whatsapp` (só dígitos, com 55 + DDD)        |
+| Esgotado hoje / fora / preço   | a loja faz sozinha no painel: `/admin` (veja abaixo)          |
 | Loja só de balcão              | `js/config.js` → `encomenda: false` na loja                   |
 | Ligar a entrega no pedido      | `js/config.js` → `entrega.ativa: true` (+ `pagamentos`)       |
 
@@ -88,6 +89,45 @@ cada pedido enviado, crie a ação de conversão no Google Ads e coloque o rótu
 Atenção: a mensagem antiga começava com "vim pelo google". A nova começa com
 "Quero fazer um pedido pelo site". Se a loja usa esse texto para medir anúncios,
 ajuste `mensagemAbertura`.
+
+## Painel da loja (`/admin`)
+
+Página para o celular, com um login só. Para cada produto a loja escolhe:
+
+- **Disponível**
+- **Esgotado hoje:** no site, o item aparece apagado com "Esgotado hoje" e não
+  entra no pedido de hoje, mas pode ser encomendado para outro dia. **Volta
+  sozinho no dia seguinte.**
+- **Fora do cardápio:** some do site até religar.
+- **Preço:** quando muda pelo painel, vale mais que o preço do `js/cardapio.js`.
+  Mudança de mais de 50% pede confirmação, para pegar erro de digitação.
+
+Produto novo, foto, texto e dias de venda continuam pelo suporte (`js/cardapio.js`).
+
+Os dados ficam no Supabase (tabela `produtos_estado`). O site lê a tabela ao
+abrir; só o usuário do painel altera, e isso é garantido pelas regras (RLS) do
+banco. Se o Supabase não responder em 3,5 s, o site usa só o `js/cardapio.js`.
+Sem `supabase` em `js/config.js`, o painel mostra "não configurado" e o site
+funciona como antes.
+
+**Configurar (uma vez), no Supabase da Maionese:**
+
+1. Criar o projeto (região São Paulo).
+2. Authentication → Sign In / Providers: desligar **Allow new users to sign up**.
+3. Authentication → Users → Add user → Create new user: e-mail e senha do
+   painel, com **Auto Confirm User** marcado (o e-mail não precisa existir, o
+   Supabase não manda nada).
+4. SQL Editor: colar e rodar `supabase/painel.sql`.
+5. Project Settings → API Keys: copiar a URL do projeto e a chave
+   **publishable** (ou a "anon", nas chaves antigas) para `js/config.js` →
+   `supabase`. Nunca a chave secreta/`service_role`.
+
+Senha esquecida: o e-mail do painel não recebe mensagens, então a troca é pelo
+SQL Editor:
+`update auth.users set encrypted_password = extensions.crypt('NOVA_SENHA', extensions.gen_salt('bf')) where email = 'e-mail do painel';`
+
+O plano grátis do Supabase pausa projetos parados. Se pausar, o site continua
+com o `js/cardapio.js` e o painel não salva até alguém reativar no dashboard.
 
 ## Confirmado pela loja (27/11/2026, mensagens e áudios no WhatsApp)
 

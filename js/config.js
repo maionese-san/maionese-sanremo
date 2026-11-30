@@ -80,6 +80,15 @@ window.SANREMO_CONFIG = {
   // Formas de pagamento perguntadas na entrega.
   pagamentos: ['Pix', 'Cartão', 'Dinheiro'],
 
+  // Painel da loja (/admin): esgotado hoje, fora do cardápio e preço.
+  // Copie do Supabase (Project Settings → API): a URL do projeto e a chave
+  // pública ("publishable" ou "anon"). Nunca coloque aqui a chave secreta
+  // ("secret" ou "service_role"). Vazio = o site usa só o js/cardapio.js.
+  supabase: {
+    url: 'https://kuwtxfuxkgsxrjjxhwym.supabase.co',
+    chave: 'sb_publishable_NbcTU5axE3chrjdAmLAcKg_YfeMZQ7h',
+  },
+
   diasParaAgendar: 7,      // quantos dias aparecem no "Para quando?"
   antecedenciaMinutos: 30, // prazo mínimo para pedidos de hoje
 

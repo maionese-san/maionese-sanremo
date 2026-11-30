@@ -2,12 +2,11 @@
    Maionese San Remo — cardápio, pedido e envio pelo WhatsApp
    Sem dependências. Dados em js/config.js e js/cardapio.js.
    ===================================================================== */
-(function () {
+(async function () {
   'use strict';
 
   const CFG = window.SANREMO_CONFIG;
-  const CARDAPIO = window.SANREMO_CARDAPIO;
-  if (!CFG || !CARDAPIO) {
+  if (!CFG || !window.SANREMO_CARDAPIO) {
     console.error('San Remo: js/config.js ou js/cardapio.js não carregou.');
     return;
   }
@@ -75,6 +74,49 @@
   }
 
   /* ------------------------------------------------------------------
+     Estado dos produtos vindo do painel da loja (/admin, Supabase):
+     esgotado hoje, fora do cardápio e preço. Sem Supabase configurado, ou se
+     ele não responder, vale só o js/cardapio.js.
+     ------------------------------------------------------------------ */
+  async function carregarEstado() {
+    const sb = CFG.supabase || {};
+    if (!sb.url || !sb.chave) return null;
+    const headers = { apikey: sb.chave };
+    if (sb.chave.startsWith('eyJ')) headers.Authorization = `Bearer ${sb.chave}`; // chave "anon" antiga (JWT)
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), 3500);
+    try {
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/produtos_estado?select=id,preco,fora,esgotado_em`, { headers, signal: ctrl.signal, cache: 'no-store' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      console.warn('San Remo: painel da loja não respondeu; usando js/cardapio.js.', e);
+      return null;
+    } finally {
+      clearTimeout(prazo);
+    }
+  }
+
+  /** Cardápio do arquivo + o que a loja mudou no painel. Não altera o original. */
+  function aplicarEstado(base, estado) {
+    const porId = {};
+    (estado || []).forEach((e) => { porId[e.id] = e; });
+    return base.map((cat) => ({
+      ...cat,
+      itens: cat.itens
+        .filter((p) => !(porId[p.id] && porId[p.id].fora))
+        .map((p) => {
+          const e = porId[p.id];
+          if (!e) return p;
+          const preco = Number(e.preco);
+          return { ...p, preco: e.preco != null && preco > 0 ? preco : p.preco, esgotadoEm: e.esgotado_em || null };
+        }),
+    })).filter((cat) => cat.itens.length);
+  }
+
+  const CARDAPIO = aplicarEstado(window.SANREMO_CARDAPIO, await carregarEstado());
+
+  /* ------------------------------------------------------------------
      Dados
      ------------------------------------------------------------------ */
   const PRODUTOS = {};
@@ -98,7 +140,11 @@
     return { aberta: true, abre: h ? minutos(h[0]) : null, fecha: h ? minutos(h[1]) : null };
   }
 
-  const itemDisponivel = (p, data) => !p.dias || especial(data) === 'feriado' || p.dias.includes(data.getDay());
+  /** Sai nesse dia da semana (ou é feriado)? */
+  const saiNoDiaDaSemana = (p, data) => !p.dias || especial(data) === 'feriado' || p.dias.includes(data.getDay());
+  /** A loja marcou "esgotado hoje" no painel e o dia é esse. */
+  const esgotadoNoDia = (p, data) => !!p.esgotadoEm && p.esgotadoEm === iso(data);
+  const itemDisponivel = (p, data) => saiNoDiaDaSemana(p, data) && !esgotadoNoDia(p, data);
 
   /* ------------------------------------------------------------------
      Carrinho
@@ -134,9 +180,13 @@
      ------------------------------------------------------------------ */
   const porUnidade = (u) => (u ? `por ${u}` : '');
 
-  function htmlControle(id) {
+  /** Controle de quantidade. No cardápio, item esgotado no dia escolhido mostra o selo em vez de "Adicionar". */
+  function htmlControle(id, noCardapio = false) {
     const p = PRODUTOS[id];
     const q = carrinho[id] || 0;
+    if (!q && noCardapio && pedido.data && esgotadoNoDia(p, deIso(pedido.data))) {
+      return '<span class="selo-esgotado">Esgotado hoje</span>';
+    }
     if (!q) {
       return `<button type="button" class="btn-add" data-add="${id}">${ico('mais')}<span>Adicionar</span><span class="visualmente-oculto"> ${esc(p.nome)}</span></button>`;
     }
@@ -173,7 +223,7 @@
           <ul class="tamanhos">
             ${cat.itens.map((p) => `<li class="tamanho">
               <div class="tamanho__txt"><span class="tamanho__nome">${esc(p.tamanho || p.nome)}</span><span class="tamanho__det">${esc(p.detalhe)}</span></div>
-              <div class="tamanho__lado"><span class="tamanho__preco">${dinheiro(PRODUTOS[p.id].cent)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id)}</div></div>
+              <div class="tamanho__lado"><span class="tamanho__preco">${dinheiro(PRODUTOS[p.id].cent)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id, true)}</div></div>
             </li>`).join('')}
           </ul>
           <p class="destaque__nota">${ico('cal')}<span>${esc(dias.length ? textoDias(dias) : notaTodoDia())}</span></p>
@@ -190,7 +240,7 @@
         <p class="produto__detalhe">${esc(p.detalhe)}</p>
         <div class="produto__rodape">
           <p class="preco">${dinheiro(PRODUTOS[p.id].cent)}<small>${esc(porUnidade(p.unidade))}</small></p>
-          <div class="acao" data-acao="${p.id}">${htmlControle(p.id)}</div>
+          <div class="acao" data-acao="${p.id}">${htmlControle(p.id, true)}</div>
         </div>
       </div>
     </article>`;
@@ -236,17 +286,24 @@
     return lista;
   }
 
-  /** Esconde do cardápio (e do menu de categorias) o que não sai no dia escolhido. */
+  /** Esconde do cardápio (e do menu de categorias) o que não sai no dia escolhido.
+      O que esgotou continua à vista, apagado e com o selo "Esgotado hoje". */
   function filtrarCardapio(data) {
     CARDAPIO.forEach((cat) => {
       const secao = $(`#cat-${cat.id}`);
       let visiveis = 0;
       cat.itens.forEach((p) => {
-        const ok = !data || itemDisponivel(p, data);
+        const ok = !data || saiNoDiaDaSemana(p, data);
         if (ok) visiveis++;
         const caixa = $(`[data-acao="${p.id}"]`, secao);
         const el = caixa && caixa.closest('.produto, .tamanho');
-        if (el) el.hidden = !ok;
+        if (!el) return;
+        el.hidden = !ok;
+        const esgotado = !!data && esgotadoNoDia(p, data);
+        if (el.classList.contains('esgotado') !== esgotado) {
+          el.classList.toggle('esgotado', esgotado);
+          if (!carrinho[p.id]) caixa.innerHTML = htmlControle(p.id, true);
+        }
       });
       if (secao) secao.hidden = !visiveis;
       const link = $(`[data-cat="${cat.id}"]`);
@@ -379,7 +436,7 @@
         return;
       }
       const tinhaFoco = box.contains(document.activeElement);
-      box.innerHTML = htmlControle(id);
+      box.innerHTML = htmlControle(id, !!box.closest('[data-cardapio]'));
       if (tinhaFoco) { const alvo = $(q ? '[data-mais]' : '[data-add]', box); if (alvo) alvo.focus(); }
     });
   }
@@ -519,7 +576,8 @@
         <div class="item__info">
           <span class="item__nome">${esc(p.nome)}</span>
           <span class="item__preco">${dinheiro(p.cent)} ${esc(porUnidade(p.unidade))}</span>
-          ${p.dias ? `<span class="chip-dias">${ico('cal')}${esc(textoDias(p.dias, { curto: true }))}</span>` : ''}
+          ${pedido.data && esgotadoNoDia(p, deIso(pedido.data)) ? '<span class="chip-dias">Esgotado hoje</span>'
+            : p.dias ? `<span class="chip-dias">${ico('cal')}${esc(textoDias(p.dias, { curto: true }))}</span>` : ''}
         </div>
         <div class="item__lado"><span class="item__total" data-linha-total="${p.id}">${dinheiro(p.cent * q)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id)}</div></div>
       </li>`).join('');
@@ -676,9 +734,10 @@
     if (!lista.length) { box.innerHTML = ''; return; }
     const d = deIso(pedido.data);
     const artigo = d.getDay() === 0 || d.getDay() === 6 ? 'no' : 'na';
+    const porDia = lista.some((p) => !saiNoDiaDaSemana(p, d));
     box.innerHTML = `<p class="alerta__tit">${ico('alerta')}${lista.length === 1 ? 'Um item não sai' : 'Alguns itens não saem'} ${artigo} ${DIAS[d.getDay()]}</p>
-      <ul>${lista.map((p) => `<li><b>${esc(p.nome)}</b>: só ${esc(textoDias(p.dias).toLowerCase())}</li>`).join('')}</ul>
-      <p>Escolha outro dia ou tire ${lista.length === 1 ? 'o item' : 'os itens'} do pedido. Se ${artigo === 'no' ? 'o' : 'a'} ${DIAS[d.getDay()]} for feriado, pode enviar assim mesmo.</p>
+      <ul>${lista.map((p) => `<li><b>${esc(p.nome)}</b>: ${saiNoDiaDaSemana(p, d) ? 'esgotado hoje' : `só ${esc(textoDias(p.dias).toLowerCase())}`}</li>`).join('')}</ul>
+      <p>Escolha outro dia ou tire ${lista.length === 1 ? 'o item' : 'os itens'} do pedido.${porDia ? ` Se ${artigo === 'no' ? 'o' : 'a'} ${DIAS[d.getDay()]} for feriado, pode enviar assim mesmo.` : ''}</p>
       <button type="button" class="btn-link" data-remover-indisponiveis>Tirar ${lista.length === 1 ? 'esse item' : 'esses itens'} do pedido</button>`;
   }
 
@@ -778,7 +837,11 @@
     }
     if (d.obs) L.push(`*Observações:* ${d.obs}`);
     const faltam = indisponiveis();
-    if (faltam.length) L.push(`_Obs.: escolhi um dia em que ${faltam.map((p) => p.nome.toLowerCase()).join(', ')} normalmente não sai._`);
+    const nomes = (lista) => lista.map((p) => p.nome.toLowerCase()).join(', ');
+    const foraDoDia = faltam.filter((p) => !saiNoDiaDaSemana(p, d.data));
+    const esgotados = faltam.filter((p) => saiNoDiaDaSemana(p, d.data));
+    if (foraDoDia.length) L.push(`_Obs.: escolhi um dia em que ${nomes(foraDoDia)} normalmente não sai._`);
+    if (esgotados.length) L.push(`_Obs.: o site mostrava ${nomes(esgotados)} como esgotado neste dia._`);
     L.push('');
     L.push('Pode confirmar, por favor?');
     return L.join('\n');

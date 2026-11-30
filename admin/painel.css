@@ -1,0 +1,122 @@
+/* Painel da loja — Maionese San Remo (pensado para o celular) */
+:root {
+  --vinho: #7e171a;
+  --vinho-claro: #9b2227;
+  --vinho-fundo: #fbeceb;
+  --amarelo: #ffb400;
+  --amarelo-fundo: #fff4d6;
+  --carvao: #0f0d0c;
+  --creme: #fbf5ea;
+  --papel: #ffffff;
+  --texto: #2a1d18;
+  --texto-suave: #6b5a52;
+  --linha: #e8dccb;
+  --verde: #168445;
+  --verde-fundo: #e3f4ea;
+  --erro: #b3261e;
+  --raio: 16px;
+  --sombra: 0 1px 2px rgba(42, 29, 24, .06), 0 8px 22px rgba(42, 29, 24, .07);
+  --fonte: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--creme); color: var(--texto); font: 400 16px/1.45 var(--fonte); }
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; }
+:focus-visible { outline: 3px solid var(--vinho); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.vo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.topo {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top));
+  background: var(--carvao); color: #fff;
+}
+.topo img { width: 64px; height: auto; }
+.topo__titulo { font-weight: 900; font-size: 1.05rem; }
+.topo__sair {
+  margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .35); background: transparent; color: #fff; font-weight: 800;
+}
+
+.conteudo { max-width: 720px; margin: 0 auto; padding: 16px 16px 40px; }
+
+.cartao { background: var(--papel); border-radius: var(--raio); box-shadow: var(--sombra); padding: 20px; }
+.cartao h1 { font-size: 1.35rem; font-weight: 900; margin-bottom: 8px; }
+.login { display: grid; gap: 14px; max-width: 420px; margin: 24px auto 0; }
+.campo { display: grid; gap: 6px; font-weight: 800; }
+.campo input {
+  min-height: 48px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--linha); background: #fff; color: var(--texto);
+}
+.campo input:focus { border-color: var(--vinho); outline: none; }
+.erro { color: var(--erro); font-weight: 800; min-height: 1.2em; }
+.btn {
+  min-height: 50px; border: 0; border-radius: 999px; background: var(--vinho); color: #fff;
+  font-weight: 900; font-size: 1.05rem; cursor: pointer;
+}
+.btn:hover { background: var(--vinho-claro); }
+.btn:disabled { opacity: .6; cursor: progress; }
+
+.dica {
+  display: grid; gap: 4px; padding: 12px 14px; margin-bottom: 16px; border-radius: 12px;
+  background: var(--amarelo-fundo); font-size: .92rem;
+}
+
+.categoria { margin-top: 22px; }
+.categoria h2 { font-size: .8rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--texto-suave); margin: 0 4px 8px; }
+.lista { display: grid; gap: 10px; }
+
+.prod {
+  display: grid; grid-template-columns: 56px 1fr; gap: 10px 12px; padding: 12px;
+  background: var(--papel); border-radius: var(--raio); box-shadow: var(--sombra);
+  border-left: 6px solid var(--verde); transition: border-color .15s, background-color .15s;
+}
+.prod[data-status="esgotado"] { border-left-color: var(--amarelo); background: #fffaf0; }
+.prod[data-status="fora"] { border-left-color: #a8988c; background: #f6f1ea; }
+.prod[data-status="fora"] .prod__foto { filter: grayscale(1); opacity: .6; }
+.prod.salvando { opacity: .6; pointer-events: none; }
+.prod__foto { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--linha); }
+.prod__info { min-width: 0; align-self: center; }
+.prod__nome { font-size: 1.02rem; font-weight: 900; line-height: 1.2; }
+.prod__det { font-size: .85rem; color: var(--texto-suave); }
+
+.status { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; border: 0; }
+.status label { position: relative; }
+.status input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.status span {
+  display: flex; align-items: center; justify-content: center; text-align: center; min-height: 46px; height: 100%;
+  padding: 6px 4px; border-radius: 12px; border: 2px solid var(--linha); background: #fff;
+  font-weight: 800; font-size: .86rem; line-height: 1.15;
+}
+.status input:focus-visible + span { outline: 3px solid var(--vinho); outline-offset: 2px; }
+.status input[value="ok"]:checked + span { border-color: var(--verde); background: var(--verde-fundo); color: var(--verde); }
+.status input[value="esgotado"]:checked + span { border-color: var(--amarelo); background: var(--amarelo-fundo); color: #7a5200; }
+.status input[value="fora"]:checked + span { border-color: #8a7a6e; background: #ece4da; color: #4a3d35; }
+
+.preco { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.preco label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .92rem; }
+.preco input {
+  width: 7.5em; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--linha);
+  background: #fff; color: var(--texto); font-weight: 800; font-size: 1rem;
+}
+.preco input:focus { border-color: var(--vinho); outline: none; }
+.preco small { color: var(--texto-suave); font-size: .85rem; }
+.preco .btn { min-height: 44px; padding: 0 16px; font-size: .95rem; }
+
+.carregando, .falha { padding: 24px 4px; text-align: center; color: var(--texto-suave); }
+.falha button { margin-top: 10px; }
+.rodape { margin-top: 26px; font-size: .9rem; color: var(--texto-suave); text-align: center; }
+.rodape a { color: var(--vinho); font-weight: 800; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 10;
+  max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 999px;
+  background: var(--carvao); color: #fff; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  opacity: 0; transform: translate(-50%, 12px); transition: opacity .2s, transform .2s; pointer-events: none;
+}
+.toast.visivel { opacity: 1; transform: translate(-50%, 0); }
+.toast.erro-toast { background: var(--erro); }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .prod { transition: none; }
+}

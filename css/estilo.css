@@ -118,6 +118,14 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .btn-add:hover { background: var(--vinho-claro); }
 .btn-add .ico { width: 18px; height: 18px; }
+/* item que a loja marcou como esgotado no painel (só no dia em que esgotou) */
+.selo-esgotado {
+  display: inline-flex; align-items: center; height: 40px; padding: 0 14px; border-radius: 999px;
+  border: 2px dashed currentColor; font-weight: 800; font-size: .9rem; white-space: nowrap; opacity: .8;
+}
+.produto.esgotado .produto__foto img { filter: grayscale(1); opacity: .55; }
+.produto.esgotado .produto__nome, .produto.esgotado .produto__detalhe, .produto.esgotado .preco,
+.tamanho.esgotado .tamanho__txt, .tamanho.esgotado .tamanho__preco { opacity: .5; }
 .passo {
   display: inline-flex; align-items: center; height: 40px; border-radius: 999px;
   border: 2px solid var(--vinho); background: #fff;

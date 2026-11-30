@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Painel da loja · Maionese San Remo</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f0d0c">
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap">
+  <link rel="stylesheet" href="painel.css">
+</head>
+<body>
+  <header class="topo">
+    <img src="../img/logo.webp" alt="Maionese San Remo" width="757" height="418">
+    <span class="topo__titulo">Painel da loja</span>
+    <button type="button" class="topo__sair" data-sair hidden>Sair</button>
+  </header>
+
+  <main class="conteudo">
+    <section data-tela="config" hidden>
+      <div class="cartao">
+        <h1>Painel ainda não configurado</h1>
+        <p>Falta ligar o painel ao Supabase em <code>js/config.js</code> → <code>supabase</code>. Fale com o suporte.</p>
+      </div>
+    </section>
+
+    <section data-tela="login" hidden>
+      <form class="cartao login" data-form-login novalidate>
+        <h1>Entrar</h1>
+        <label class="campo"><span>E-mail</span><input name="email" type="email" autocomplete="username" required></label>
+        <label class="campo"><span>Senha</span><input name="senha" type="password" autocomplete="current-password" required></label>
+        <p class="erro" data-erro-login role="alert"></p>
+        <button type="submit" class="btn">Entrar</button>
+      </form>
+    </section>
+
+    <section data-tela="produtos" hidden>
+      <div class="dica">
+        <p><b>Esgotado hoje</b> some do pedido de hoje e volta sozinho amanhã.</p>
+        <p><b>Fora do cardápio</b> sai do site até você religar.</p>
+        <p>As mudanças valem na hora para quem abrir o site.</p>
+      </div>
+      <div data-lista aria-live="polite"></div>
+      <p class="rodape"><a href="../" target="_blank" rel="noopener">Ver o site</a> · Produto novo, foto ou texto: fale com o suporte.</p>
+    </section>
+  </main>
+
+  <div class="toast" data-toast role="status" aria-live="polite"></div>
+
+  <script src="../js/config.js" defer></script>
+  <script src="../js/cardapio.js" defer></script>
+  <script src="painel.js" defer></script>
+</body>
+</html>
