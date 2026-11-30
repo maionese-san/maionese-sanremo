@@ -25,6 +25,9 @@ window.SANREMO_CONFIG = {
   //   - dia que não aparece = loja fechada nesse dia
   //   - null                = loja abre, mas o horário ainda não foi informado
   //                           (o site mostra "consulte" e combina pelo WhatsApp)
+  // "encomenda: false" = loja só de balcão: aparece em "Lojas e horários",
+  // mas não pode ser escolhida para retirar pedido feito pelo site.
+  // Horários confirmados pela loja em 27/11/2026.
   lojas: [
     {
       id: 'seminario',
@@ -33,7 +36,7 @@ window.SANREMO_CONFIG = {
       endereco: 'Av. Nossa Senhora Aparecida, 726',
       bairro: 'Seminário',
       mapa: 'https://maps.app.goo.gl/fisxkzjsbTXSZJS48',
-      horarios: { 1: null, 2: null, 3: null, 4: null, 5: ['10:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:00'] },
+      horarios: { 1: ['08:00', '18:00'], 2: ['08:00', '18:00'], 3: ['08:00', '18:00'], 4: ['08:00', '18:00'], 5: ['08:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:30'] },
     },
     {
       id: 'merces',
@@ -41,7 +44,8 @@ window.SANREMO_CONFIG = {
       endereco: 'Alameda Prudente de Moraes, 679',
       bairro: 'Mercês',
       mapa: 'https://www.google.com/maps/search/?api=1&query=Maionese+San+Remo+Alameda+Prudente+de+Moraes+679+Curitiba',
-      horarios: { 5: ['10:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:00'] },
+      encomenda: false,
+      horarios: { 5: ['10:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:30'] },
     },
     {
       id: 'juveve',
@@ -49,13 +53,13 @@ window.SANREMO_CONFIG = {
       endereco: 'Rua Manoel Eufrásio, 599',
       bairro: 'Juvevê',
       mapa: 'https://www.google.com/maps/search/?api=1&query=Maionese+San+Remo+Rua+Manoel+Eufrasio+599+Curitiba',
-      horarios: { 5: ['10:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:00'] },
+      horarios: { 5: ['10:00', '18:00'], 6: ['08:00', '18:00'], 0: ['08:00', '14:30'] },
     },
   ],
 
   // Em feriado todas as lojas abrem com o cardápio completo.
   feriadoCardapioCompleto: true,
-  horarioFeriado: null, // ex.: ['08:00', '14:00'] — null = combinar pelo WhatsApp
+  horarioFeriado: ['08:00', '14:30'], // null = combinar pelo WhatsApp
 
   // Datas especiais (AAAA-MM-DD):
   //   'feriado' = abre como feriado (cardápio completo, todas as lojas)
@@ -65,8 +69,10 @@ window.SANREMO_CONFIG = {
     // '2026-12-25': 'fechado',
   },
 
+  // Desligada a pedido da loja: o foco é a retirada na loja e a entrega não é
+  // divulgada no site. Com "ativa: true" volta a opção de entrega no pedido.
   entrega: {
-    ativa: true,
+    ativa: false,
     lojaBase: 'seminario', // dias e horários de entrega seguem esta loja
     aviso: 'A taxa e a área de entrega são confirmadas pelo WhatsApp.',
   },

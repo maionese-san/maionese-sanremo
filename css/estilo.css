@@ -438,6 +438,11 @@ h1, h2, h3, h4, p { margin: 0; }
 .horarios li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--linha); }
 .horarios li:last-child { border-bottom: 0; }
 .horarios b { font-weight: 800; white-space: nowrap; }
+.loja__balcao {
+  margin-top: auto; padding: 8px 12px; border-radius: 10px;
+  border: 1px dashed var(--linha); color: var(--texto-suave); font-size: .9rem; font-weight: 700;
+}
+.loja__balcao + .loja__acoes { margin-top: 0; }
 .loja__acoes { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .loja__acoes .btn { flex: 1 1 auto; min-height: 44px; font-size: .95rem; padding: 0 1em; }
 

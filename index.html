@@ -91,7 +91,7 @@
         <div class="hero__texto">
           <p class="hero__sobre"><span class="hero__estrelas" aria-hidden="true">★★★★★</span>Casa de assados · Curitiba</p>
           <h1>A maionese que Curitiba chama de <em>a melhor do mundo</em></h1>
-          <p class="hero__sub">Assados e acompanhamentos artesanais, feitos à mão. Monte seu pedido, escolha retirada ou entrega e envie tudo pronto pelo WhatsApp.</p>
+          <p class="hero__sub">Assados e acompanhamentos artesanais, feitos à mão. Monte seu pedido, escolha a loja e o horário e envie tudo pronto pelo WhatsApp. Depois é só chegar e retirar.</p>
           <div class="hero__ctas">
             <a class="btn btn--amarelo btn--grande" href="#cardapio">Montar meu pedido <svg class="ico" aria-hidden="true"><use href="#i-seta"/></svg></a>
             <a class="btn btn--contorno btn--grande" href="#lojas">Lojas e horários</a>
@@ -99,7 +99,7 @@
           <ul class="hero__fatos">
             <li><b><span data-anos>55</span> anos</b> de tradição</li>
             <li><b>3 lojas</b> em Curitiba</li>
-            <li><b>Retirada</b> ou entrega</li>
+            <li><b>Retirada</b> rápida na loja</li>
           </ul>
         </div>
         <figure class="hero__foto">
@@ -126,7 +126,7 @@
       <h2 id="passos-titulo" class="visualmente-oculto">Como pedir</h2>
       <ol class="passos__lista">
         <li><span class="passos__num" aria-hidden="true">1</span><div><strong>Escolha</strong><p>Adicione maionese, assados e acompanhamentos ao pedido.</p></div></li>
-        <li><span class="passos__num" aria-hidden="true">2</span><div><strong>Combine</strong><p>Retire em uma das lojas ou receba em casa, no dia e horário que preferir.</p></div></li>
+        <li><span class="passos__num" aria-hidden="true">2</span><div><strong>Reserve</strong><p>Escolha a loja, o dia e o horário. O pedido fica reservado: é só chegar e retirar.</p></div></li>
         <li><span class="passos__num" aria-hidden="true">3</span><div><strong>Envie</strong><p>O pedido chega prontinho no nosso WhatsApp. É só tocar em enviar.</p></div></li>
       </ol>
     </section>
@@ -149,7 +149,7 @@
 
     <section id="lojas" class="lojas" aria-labelledby="lojas-titulo">
       <h2 id="lojas-titulo" class="titulo-secao">Lojas e horários</h2>
-      <p class="lojas__intro">Vendemos para consumo em casa: não servimos no local. Encomendas e entregas pelo WhatsApp <a data-link-contato href="https://wa.me/554133696969" target="_blank" rel="noopener">(41) 3369-6969</a>.</p>
+      <p class="lojas__intro">Vendemos para consumo em casa: não servimos no local. Encomendas para retirar no Seminário e no Juvevê, pelo site ou pelo WhatsApp <a data-link-contato href="https://wa.me/554133696969" target="_blank" rel="noopener">(41) 3369-6969</a>.</p>
       <div class="lojas__grade" data-lojas></div>
     </section>
 
@@ -209,7 +209,7 @@
           <h2 id="pedido-titulo" tabindex="-1" data-pedido-titulo>Seu pedido</h2>
           <ol class="progresso" aria-label="Etapas do pedido">
             <li data-passo="itens">Itens</li>
-            <li data-passo="dados">Retirada ou entrega</li>
+            <li data-passo="dados">Retirada</li>
             <li data-passo="enviado">Envio</li>
           </ol>
         </div>
@@ -228,7 +228,7 @@
           <div class="sugestoes" data-sugestoes></div>
         </section>
 
-        <section data-etapa="dados" hidden aria-label="Retirada ou entrega">
+        <section data-etapa="dados" hidden aria-label="Retirada">
           <form id="form-pedido" novalidate>
             <fieldset class="grupo" data-modos>
               <legend>Como você quer receber?</legend>
@@ -247,6 +247,7 @@
             <fieldset class="grupo" data-bloco="retirar">
               <legend>Em qual loja?</legend>
               <div class="lista-lojas" data-lista-lojas></div>
+              <p class="nota" data-nota-balcao hidden></p>
             </fieldset>
 
             <fieldset class="grupo" data-bloco="entrega" hidden>

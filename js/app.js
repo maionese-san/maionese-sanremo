@@ -81,6 +81,10 @@
   CARDAPIO.forEach((cat) => cat.itens.forEach((p) => { PRODUTOS[p.id] = { ...p, categoria: cat.id, cent: centavos(p.preco) }; }));
   const LOJAS = {};
   CFG.lojas.forEach((l) => { LOJAS[l.id] = l; });
+  // Pedido do site é encomenda: só entram as lojas que aceitam (as outras são só balcão).
+  const LOJAS_ENCOMENDA = CFG.lojas.filter((l) => l.encomenda !== false);
+  const LOJAS_BALCAO = CFG.lojas.filter((l) => l.encomenda === false);
+  const ENTREGA_ATIVA = !!(CFG.entrega && CFG.entrega.ativa);
 
   const especial = (data) => (CFG.datasEspeciais || {})[iso(data)];
 
@@ -223,7 +227,7 @@
     const lista = [];
     for (let i = 0; i < (CFG.diasParaAgendar || 7); i++) {
       const d = diaZero(hoje, i);
-      const lojas = CFG.lojas.filter((l) => opcoesHorario(l, d).length > 0);
+      const lojas = LOJAS_ENCOMENDA.filter((l) => opcoesHorario(l, d).length > 0);
       if (!lojas.length) continue;
       const rotulo = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : cap(DIAS_CURTOS[d.getDay()]);
       const sub = i <= 1 ? `${DIAS_CURTOS[d.getDay()]} ${ddmm(d)}` : ddmm(d);
@@ -280,7 +284,7 @@
     const linhas = [];
     const nome = nomeDoDia(x.d);
     if (especial(x.d) === 'feriado') linhas.push('Feriado: cardápio completo.');
-    if (x.lojas.length < CFG.lojas.length) {
+    if (x.lojas.length < LOJAS_ENCOMENDA.length) {
       const nomes = listaTexto(x.lojas.map((l) => `${l.nome}${l.selo ? ` (${l.selo.toLowerCase()})` : ''}`));
       linhas.push(`${cap(nome)}, só ${x.lojas.length === 1 ? `a loja ${nomes} abre` : `as lojas ${nomes} abrem`}.`);
     }
@@ -350,9 +354,10 @@
         ${st ? `<p class="loja__status${st.aberto ? ' loja__status--aberto' : ''}">${esc(st.texto)}</p>` : ''}
         <p class="loja__end">${ico('pin')}<span>${esc(l.endereco)}<br>${esc(l.bairro)}, Curitiba</span></p>
         <ul class="horarios" aria-label="Horários da loja ${esc(l.nome)}">${linhasHorario(l).map((h) => `<li><span>${esc(h.dias)}</span><b>${esc(h.txt)}</b></li>`).join('')}</ul>
+        ${l.encomenda === false ? '<p class="loja__balcao">Só balcão: esta loja não aceita encomendas.</p>' : ''}
         <div class="loja__acoes">
           <a class="btn btn--leve" href="${esc(l.mapa)}" target="_blank" rel="noopener">${ico('pin')}Como chegar</a>
-          <button type="button" class="btn btn--vinho" data-retirar-em="${l.id}">Retirar aqui</button>
+          ${l.encomenda === false ? '' : `<button type="button" class="btn btn--vinho" data-retirar-em="${l.id}">Retirar aqui</button>`}
         </div>
       </article>`;
     }).join('');
@@ -455,8 +460,8 @@
 
   const clienteSalvo = memoria.ler(CHAVE_CLIENTE, {});
   const pedido = {
-    modo: clienteSalvo.modo === 'entrega' && CFG.entrega && CFG.entrega.ativa ? 'entrega' : 'retirar',
-    loja: LOJAS[clienteSalvo.loja] ? clienteSalvo.loja : CFG.lojas[0].id,
+    modo: clienteSalvo.modo === 'entrega' && ENTREGA_ATIVA ? 'entrega' : 'retirar',
+    loja: LOJAS_ENCOMENDA.some((l) => l.id === clienteSalvo.loja) ? clienteSalvo.loja : LOJAS_ENCOMENDA[0].id,
     data: null,
     hora: '',
     pagamento: (CFG.pagamentos || []).includes(clienteSalvo.pagamento) ? clienteSalvo.pagamento : '',
@@ -476,7 +481,7 @@
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); fecharPedido(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) fecharPedido(); });
 
-  const TITULOS = { itens: 'Seu pedido', dados: 'Retirada ou entrega', enviado: 'Pedido enviado' };
+  const TITULOS = { itens: 'Seu pedido', dados: ENTREGA_ATIVA ? 'Retirada ou entrega' : 'Retirada', enviado: 'Pedido enviado' };
   const ORDEM = ['itens', 'dados', 'enviado'];
 
   function irPara(qual, focar = true) {
@@ -587,9 +592,8 @@
       $('[data-aviso-entrega]').textContent = (CFG.entrega && CFG.entrega.aviso) || '';
       form.dataset.preenchido = '1';
     }
-    const entregaAtiva = !!(CFG.entrega && CFG.entrega.ativa);
-    if (!entregaAtiva) pedido.modo = 'retirar';
-    $('[data-modos]').hidden = !entregaAtiva;
+    if (!ENTREGA_ATIVA) pedido.modo = 'retirar';
+    $('[data-modos]').hidden = !ENTREGA_ATIVA;
     $$('input[name="modo"]', form).forEach((r) => { r.checked = r.value === pedido.modo; });
     $$('[data-bloco="retirar"]').forEach((el) => { el.hidden = pedido.modo !== 'retirar'; });
     $$('[data-bloco="entrega"]').forEach((el) => { el.hidden = pedido.modo !== 'entrega'; });
@@ -600,7 +604,7 @@
   }
 
   function renderListaLojas() {
-    $('[data-lista-lojas]').innerHTML = CFG.lojas.map((l) => {
+    $('[data-lista-lojas]').innerHTML = LOJAS_ENCOMENDA.map((l) => {
       const dias = Object.keys(l.horarios).map(Number);
       const abre = dias.length === 7 ? 'Abre todos os dias' : `Abre ${textoDias(dias, { curto: true }).toLowerCase()}`;
       return `<label class="opcao-loja">
@@ -608,6 +612,12 @@
         <span><b>${esc(l.nome)}${l.selo ? `<em>${esc(l.selo)}</em>` : ''}</b><small>${esc(l.endereco)}</small><small>${esc(abre)}</small></span>
       </label>`;
     }).join('');
+    const nota = $('[data-nota-balcao]');
+    if (nota) {
+      const n = LOJAS_BALCAO.length;
+      nota.hidden = !n;
+      nota.textContent = n ? `${n === 1 ? 'A loja' : 'As lojas'} ${listaTexto(LOJAS_BALCAO.map((l) => l.nome))} ${n === 1 ? 'atende' : 'atendem'} só no balcão, sem encomenda.` : '';
+    }
   }
 
   function renderDias() {
@@ -837,6 +847,7 @@
   }
 
   function retirarEm(id) {
+    if (!LOJAS_ENCOMENDA.includes(LOJAS[id])) return;
     pedido.modo = 'retirar';
     pedido.loja = id;
     if (qtdTotal()) { abrirPedido('dados'); return; }
@@ -885,7 +896,7 @@
     if (pedido.modo !== 'retirar' || !pedido.data) return;
     const d = deIso(pedido.data);
     if (opcoesHorario(LOJAS[pedido.loja], d).length) return;
-    const aberta = CFG.lojas.find((l) => opcoesHorario(l, d).length);
+    const aberta = LOJAS_ENCOMENDA.find((l) => opcoesHorario(l, d).length);
     if (aberta) pedido.loja = aberta.id;
   }
 
@@ -980,6 +991,9 @@
 
   function iniciar() {
     renderFaixa();
+    $$('[data-passo="dados"], [data-etapa="dados"]').forEach((el) => {
+      if (el.dataset.passo) el.textContent = TITULOS.dados; else el.setAttribute('aria-label', TITULOS.dados);
+    });
     renderCardapio();
     renderQuando();
     renderLojas();
