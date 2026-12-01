@@ -6,7 +6,7 @@
    então o botão "voltar" do celular volta uma etapa.
    Sem dependências. Dados em js/config.js e js/cardapio.js.
    ===================================================================== */
-(async function () {
+(function () {
   'use strict';
 
   const CFG = window.SANREMO_CONFIG;
@@ -41,6 +41,7 @@
   const CHAVE_CLIENTE = 'sanremo:cliente';     // nome, loja preferida etc. (fica entre pedidos)
   const CHAVE_RASCUNHO = 'sanremo:rascunho';   // dia, horário e observações do pedido em andamento
   const CHAVE_ENVIO = 'sanremo:ultimo-envio';  // link do último pedido enviado (tela "enviado")
+  const CHAVE_ESTADO = 'sanremo:estado';       // último estado do painel da loja (abre na hora, atualiza em seguida)
 
   // Com texto, vai direto para api.whatsapp.com: o redirecionamento do wa.me
   // corrompe emojis (o 😋 da abertura chegava como "�").
@@ -103,27 +104,37 @@
 
   /* ------------------------------------------------------------------
      Estado dos produtos vindo do painel da loja (/admin, Supabase):
-     esgotado hoje, fora do cardápio e preço. Sem Supabase configurado, ou se
-     ele não responder, vale só o js/cardapio.js.
+     esgotado hoje, fora do cardápio e preço.
+     O site NÃO espera o Supabase para abrir: usa o último estado guardado
+     neste aparelho (ou só o js/cardapio.js, na primeira visita) e confere o
+     Supabase em segundo plano. Se mudou algo, a tela se atualiza sozinha.
      ------------------------------------------------------------------ */
   async function carregarEstado() {
     const sb = CFG.supabase || {};
     if (!sb.url || !sb.chave) return null;
-    const headers = { apikey: sb.chave };
-    if (sb.chave.startsWith('eyJ')) headers.Authorization = `Bearer ${sb.chave}`; // chave "anon" antiga (JWT)
+    // Chave nova ("publishable") vai na URL: sem cabeçalho extra o navegador
+    // não faz a consulta prévia de CORS (uma ida e volta a menos).
+    const legado = sb.chave.startsWith('eyJ'); // chave "anon" antiga (JWT) precisa do cabeçalho
+    const headers = legado ? { apikey: sb.chave, Authorization: `Bearer ${sb.chave}` } : undefined;
+    const chaveNaUrl = legado ? '' : `&apikey=${encodeURIComponent(sb.chave)}`;
     const ctrl = new AbortController();
-    const prazo = setTimeout(() => ctrl.abort(), 3500);
+    const prazo = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/produtos_estado?select=id,preco,fora,esgotado_em`, { headers, signal: ctrl.signal, cache: 'no-store' });
+      const r = await fetch(`${sb.url.replace(/\/$/, '')}/rest/v1/produtos_estado?select=id,preco,fora,esgotado_em${chaveNaUrl}`, { headers, signal: ctrl.signal, cache: 'no-store' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
+      const j = await r.json();
+      return Array.isArray(j) ? j : null;
     } catch (e) {
-      console.warn('San Remo: painel da loja não respondeu; usando js/cardapio.js.', e);
+      console.warn('San Remo: painel da loja não respondeu; mantendo o cardápio salvo.', e);
       return null;
     } finally {
       clearTimeout(prazo);
     }
   }
+  /** Só o que importa para comparar dois estados (ordem não conta). */
+  const assinatura = (estado) => JSON.stringify((estado || [])
+    .map((e) => [e.id, e.preco == null ? null : Number(e.preco), !!e.fora, e.esgotado_em || null])
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 
   /** Cardápio do arquivo + o que a loja mudou no painel. Não altera o original. */
   function aplicarEstado(base, estado) {
@@ -142,13 +153,22 @@
     })).filter((cat) => cat.itens.length);
   }
 
-  const CARDAPIO = aplicarEstado(window.SANREMO_CARDAPIO, await carregarEstado());
-
   /* ------------------------------------------------------------------
      Dados
      ------------------------------------------------------------------ */
+  const NOMES_BASE = {}; // nome de todo produto do arquivo (para avisar quando um sai do cardápio)
+  window.SANREMO_CARDAPIO.forEach((cat) => cat.itens.forEach((p) => { NOMES_BASE[p.id] = p.nome; }));
+
+  let estadoAtual = memoria.ler(CHAVE_ESTADO, null);
+  if (!Array.isArray(estadoAtual)) estadoAtual = null;
+  let CARDAPIO = [];
   const PRODUTOS = {};
-  CARDAPIO.forEach((cat) => cat.itens.forEach((p) => { PRODUTOS[p.id] = { ...p, categoria: cat.id, cent: centavos(p.preco) }; }));
+  function montarCardapio() {
+    CARDAPIO = aplicarEstado(window.SANREMO_CARDAPIO, estadoAtual);
+    Object.keys(PRODUTOS).forEach((id) => { delete PRODUTOS[id]; });
+    CARDAPIO.forEach((cat) => cat.itens.forEach((p) => { PRODUTOS[p.id] = { ...p, categoria: cat.id, cent: centavos(p.preco) }; }));
+  }
+  montarCardapio();
   const LOJAS = {};
   CFG.lojas.forEach((l) => { LOJAS[l.id] = l; });
   // Pedido do site é encomenda: só entram as lojas que aceitam (as outras são só balcão).
@@ -561,7 +581,8 @@
       </section>
       <label class="campo" data-campo="nome"><span>Seu nome</span><input name="nome" autocomplete="name" enterkeyhint="send" placeholder="Para a loja saber de quem é o pedido" value="${esc(pedido.nome)}"></label>
       ${entrega ? htmlPagamento() : ''}
-      <label class="campo"><span>Observações <i>(opcional)</i></span><textarea name="obs" rows="2" placeholder="Ex.: separar em duas sacolas, maionese bem gelada…">${esc(pedido.obs)}</textarea></label>`;
+      <label class="campo"><span>Observações <i>(opcional)</i></span><textarea name="obs" rows="2" placeholder="Ex.: separar em duas sacolas, maionese bem gelada…">${esc(pedido.obs)}</textarea></label>
+      <p class="nota nota--privacidade">O pedido vai para a loja pelo WhatsApp. O site não guarda seus dados: o nome fica salvo só neste aparelho, para o próximo pedido. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a></p>`;
   }
 
   /* --- etapa: enviado --- */
@@ -587,7 +608,9 @@
   let emFluxo = false;
   let passoAtual = null;
   let ultimaRota = null;
-  let ultimoLink = texto(memoria.ler(CHAVE_ENVIO, ''));
+  // Só aceita de volta um link do WhatsApp (o valor vem do localStorage e vira href).
+  const linkDoWhatsApp = (u) => (/^https:\/\/(api\.whatsapp\.com|wa\.me)\//.test(u) ? u : '');
+  let ultimoLink = linkDoWhatsApp(texto(memoria.ler(CHAVE_ENVIO, '')));
 
   function renderTrilha(lista, i) {
     $('[data-trilha]').innerHTML = lista.map((p, k) => {
@@ -641,6 +664,23 @@
         : enviado ? htmlEnviado()
           : htmlCategoria(cat);
     renderBarra();
+    if (i >= 0) preCarregarFotos(categoria(lista[i + 1]));
+  }
+
+  /** Baixa em segundo plano as fotos da próxima etapa: ao avançar, elas já aparecem. */
+  const fotosBaixadas = new Set();
+  function preCarregarFotos(cat) {
+    const rede = navigator.connection;
+    if (!cat || (rede && (rede.saveData || /2g/.test(rede.effectiveType || '')))) return;
+    const fotos = cat.destaque ? [cat.foto] : itensDoDia(cat).map((p) => p.foto);
+    const baixar = () => fotos.forEach((src) => {
+      if (!src || fotosBaixadas.has(src)) return;
+      fotosBaixadas.add(src);
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+    });
+    if ('requestIdleCallback' in window) window.requestIdleCallback(baixar, { timeout: 1500 }); else setTimeout(baixar, 300);
   }
 
   /** Re-renderiza a etapa atual (ex.: mudou o dia) mantendo o foco no campo que mudou. */
@@ -827,9 +867,21 @@
 
   function enviar() {
     if (!qtdTotal()) return;
+    const escolha = { data: pedido.data, hora: pedido.hora };
     const errosR = errosRetirada();
+    // O dia ou o horário pode ter passado enquanto a pessoa montava o pedido.
+    // ajustarAgenda() já trocou por um válido (ex.: "assim que possível"):
+    // não envia uma mensagem diferente da que estava na tela sem ela ver.
+    if (!Object.keys(errosR).length) {
+      if (escolha.data !== pedido.data) errosR.data = 'O dia escolhido já passou. Confira o novo dia e o horário.';
+      else if (escolha.hora && escolha.hora !== pedido.hora) {
+        errosR.hora = /^\d+$/.test(escolha.hora)
+          ? `O horário das ${hora(Number(escolha.hora))} já passou. Confira o novo horário.`
+          : 'O horário escolhido não está mais disponível. Confira o novo horário.';
+      }
+    }
     if (Object.keys(errosR).length) {
-      // ex.: o horário escolhido já passou enquanto a pessoa montava o pedido
+      guardarPedido();
       navegar('#pedido/retirada');
       mostrarErros(errosR);
       avisar('Confira o dia e o horário antes de enviar.');
@@ -949,24 +1001,39 @@
   }
 
   let timerAviso;
-  function avisar(txt) {
+  function avisar(txt, icone = 'check') {
     const t = $('[data-toast]');
-    t.innerHTML = `${ico('check')}<span>${esc(txt)}</span>`;
+    t.innerHTML = `${ico(icone)}<span>${esc(txt)}</span>`;
     t.classList.add('visivel');
     clearTimeout(timerAviso);
-    timerAviso = setTimeout(() => t.classList.remove('visivel'), 2600);
+    // texto longo fica mais tempo (dá para ler até o fim)
+    timerAviso = setTimeout(() => t.classList.remove('visivel'), Math.max(2600, txt.length * 60));
   }
 
-  /** Re-renderiza mantendo o foco no controle equivalente (acessibilidade). */
+  /** Re-renderiza mantendo o foco no controle equivalente (acessibilidade).
+      Campo de texto volta com o cursor no mesmo lugar (o valor está no pedido). */
   function comFoco(container, render) {
     const ativo = document.activeElement;
     let alvo = null;
+    let campo = null;
     if (ativo && container.contains(ativo)) {
       for (const a of ['data-add', 'data-mais', 'data-menos']) {
         if (ativo.hasAttribute(a)) { alvo = [a, ativo.getAttribute(a)]; break; }
       }
+      if (!alvo && ativo.name) {
+        campo = { sel: `[name="${CSS.escape(ativo.name)}"]${ativo.type === 'radio' ? `[value="${CSS.escape(ativo.value)}"]` : ''}`, cursor: null };
+        try { if (typeof ativo.selectionStart === 'number') campo.cursor = [ativo.selectionStart, ativo.selectionEnd]; } catch (e) { /* campo sem seleção */ }
+      }
     }
     render();
+    if (campo) {
+      const el = $(campo.sel, container);
+      if (el && !el.disabled && document.activeElement !== el) {
+        el.focus({ preventScroll: true });
+        if (campo.cursor) { try { el.setSelectionRange(campo.cursor[0], campo.cursor[1]); } catch (e) { /* ok */ } }
+      }
+      return;
+    }
     if (!alvo || container.contains(document.activeElement)) return;
     const [a, id] = alvo;
     const opcoes = a === 'data-add' ? [`[data-mais="${id}"]`, `[data-add="${id}"]`]
@@ -1139,11 +1206,63 @@
         })),
       ],
     };
-    const s = document.createElement('script');
-    s.type = 'application/ld+json';
+    let s = document.getElementById('dados-estruturados');
+    if (!s) {
+      s = document.createElement('script');
+      s.id = 'dados-estruturados';
+      s.type = 'application/ld+json';
+      document.head.appendChild(s);
+    }
     s.textContent = JSON.stringify(grafo);
-    document.head.appendChild(s);
   }
+
+  /* ------------------------------------------------------------------
+     Estado da loja em segundo plano (stale-while-revalidate)
+     A tela já abriu com o último estado conhecido; aqui confere o Supabase
+     e, se a loja mudou algo, atualiza só o necessário.
+     ------------------------------------------------------------------ */
+  let conferidoEm = 0;
+  let conferindo = null;
+  function revalidarEstado() {
+    if (conferindo) return conferindo;
+    conferindo = carregarEstado().then((novo) => {
+      conferidoEm = Date.now();
+      if (!novo) return;
+      memoria.gravar(CHAVE_ESTADO, novo);
+      if (assinatura(novo) === assinatura(estadoAtual)) return;
+      estadoAtual = novo;
+      montarCardapio();
+      const antes = Object.keys(carrinho);
+      // relê o salvo: item que só estava escondido pelo estado antigo volta
+      carrinho = normalizar(memoria.ler(CHAVE_CARRINHO, carrinho));
+      const saiu = antes.filter((id) => !carrinho[id]);
+      if (saiu.length) memoria.gravar(CHAVE_CARRINHO, carrinho);
+      atualizarTela();
+      if (saiu.length) {
+        const um = saiu.length === 1;
+        avisar(`${listaTexto(saiu.map((id) => NOMES_BASE[id] || id))} ${um ? 'saiu' : 'saíram'} do cardápio e ${um ? 'foi tirado' : 'foram tirados'} do pedido.`, 'alerta');
+      }
+    }).finally(() => { conferindo = null; });
+    return conferindo;
+  }
+
+  /** Redesenha o que depende do cardápio sem tirar a pessoa do lugar. */
+  function atualizarTela() {
+    dadosEstruturados();
+    atualizarResumo();
+    if (!emFluxo) return;
+    if (etapaPermitida(passoAtual) === passoAtual) comFoco(conteudo, renderPasso);
+    else rota(true); // a etapa deixou de existir (ex.: categoria inteira fora)
+  }
+
+  // Ao voltar para a aba (site deixado aberto), confere a loja de novo e
+  // refaz o que depende da hora: "aberta agora" e os horários de hoje.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || Date.now() - conferidoEm < 60 * 1000) return;
+    renderLojas();
+    if (emFluxo && passoAtual === 'retirada') comFoco(conteudo, renderPasso);
+    revalidarEstado();
+  });
 
   /* ------------------------------------------------------------------
      Início
@@ -1167,6 +1286,7 @@
     sombra();
 
     rota();
+    revalidarEstado();
   }
 
   iniciar();

@@ -5,6 +5,31 @@
    Os nomes antigos (vinho/amarelo) ficaram para não mexer no resto do CSS.
    ===================================================================== */
 
+/* ---------- fontes (servidas pelo próprio site) ----------
+   Antes vinham do Google Fonts, que recebia o IP de cada visitante (LGPD:
+   compartilhamento sem necessidade). Arquivos variáveis em /fontes: um por
+   alfabeto, todos os pesos dentro. Licença SIL Open Font License. */
+@font-face {
+  font-family: 'Manrope'; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url('../fontes/manrope-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Manrope'; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url('../fontes/manrope-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oswald'; font-style: normal; font-weight: 500 700; font-display: swap;
+  src: url('../fontes/oswald-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Oswald'; font-style: normal; font-weight: 500 700; font-display: swap;
+  src: url('../fontes/oswald-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   --vinho: #801c20;
   --vinho-escuro: #5e1417;
@@ -421,6 +446,10 @@ h1, h2, h3, h4, p { margin: 0; }
   width: min(var(--largura), 100% - 32px); margin: 32px auto 0; padding-top: 18px;
   border-top: 1px solid rgba(255, 255, 255, .1); font-size: .84rem; color: rgba(255, 255, 255, .55);
 }
+/* "©" do rodapé = acesso escondido ao painel (/admin/). Parece texto comum;
+   padding com margem negativa aumenta a área de toque sem mexer no layout. */
+.rodape a.rodape__adm { display: inline; min-height: 0; padding: 14px 10px; margin: -14px -10px; color: inherit; text-decoration: none; cursor: default; -webkit-tap-highlight-color: transparent; }
+.rodape a.rodape__adm:hover { color: inherit; text-decoration: none; }
 
 /* ---------- botão de pedido fixo no rodapé (página inicial) ----------
    Aparece quando o botão do hero sai da tela, então o pedido fica sempre a um
@@ -771,6 +800,113 @@ html:has(body.em-fluxo) { scroll-padding-top: calc(var(--topo-h) + 76px); scroll
 
 @media (min-width: 1000px) {
   .grade { grid-template-columns: repeat(3, 1fr); gap: 22px; }
+}
+
+/* ---------- rodapé: privacidade e cookies ---------- */
+.rodape__base { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
+.rodape__legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.rodape__legal a, .rodape__cookies { color: rgba(255, 255, 255, .78); }
+.rodape__cookies {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
+  font-size: inherit; text-decoration: none;
+}
+.rodape__cookies:hover { color: #fff; text-decoration: underline; }
+/* rodapé da página de privacidade: sem o espaço do botão de pedido fixo */
+.rodape--simples { padding: 0 0 calc(24px + env(safe-area-inset-bottom)); }
+.rodape--simples .rodape__base { margin-top: 0; }
+
+/* ---------- aviso de cookies (LGPD, montado pelo js/ads.js) ----------
+   Fixo embaixo, sem bloquear o site. "Recusar" e "Aceitar" têm o mesmo peso
+   visual de propósito: a escolha tem que ser livre (guia de cookies da ANPD),
+   então aqui não vale destacar o "Aceitar". Enquanto o aviso está aberto, as
+   barras fixas e o toast sobem (--aviso-cookies = altura do aviso). */
+.cookies {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+  padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
+  background: var(--carvao); color: rgba(255, 255, 255, .82); --foco: var(--amarelo);
+  border-top: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 -14px 40px rgba(20, 19, 16, .28);
+  animation: cookies-entra .35s cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes cookies-entra { from { transform: translateY(100%); } }
+.cookies__in { width: min(var(--largura), 100% - 32px); margin-inline: auto; display: grid; gap: 12px; }
+.cookies__titulo { font-size: .98rem; font-weight: 800; color: #fff; }
+.cookies__texto p { margin-top: 2px; font-size: .88rem; line-height: 1.45; }
+.cookies__texto a { color: var(--amarelo); font-weight: 700; text-underline-offset: 3px; }
+.cookies__atual { font-weight: 700; color: #fff; }
+.cookies__acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cookies__btn { min-height: 48px; background: var(--creme); color: var(--carvao); }
+.cookies__btn:hover { background: #fff; }
+body { padding-bottom: var(--aviso-cookies, 0px); }
+.barra, .fluxo__barra { bottom: var(--aviso-cookies, 0px); }
+.toast { bottom: calc(96px + env(safe-area-inset-bottom) + var(--aviso-cookies, 0px)); }
+@media (min-width: 760px) {
+  .cookies__in { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 32px; }
+  .cookies__acoes { grid-template-columns: repeat(2, minmax(140px, auto)); }
+  .toast { bottom: calc(104px + var(--aviso-cookies, 0px)); }
+}
+@media (min-width: 900px) {
+  .barra { bottom: calc(24px + var(--aviso-cookies, 0px)); }
+}
+
+/* aviso de privacidade no fim do pedido (etapa "Confira e envie") */
+.nota--privacidade { margin-top: -4px; }
+.nota--privacidade a { color: var(--vinho); font-weight: 700; text-underline-offset: 3px; }
+
+/* ---------- página de privacidade (privacidade.html) ---------- */
+.doc-cab { background: var(--carvao); color: var(--creme); padding: 40px 0 36px; }
+.doc-cab__in, .doc { width: min(800px, 100% - 32px); margin-inline: auto; }
+.doc-cab__sobre { font-weight: 800; font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: var(--amarelo); }
+.doc-cab h1 {
+  margin-top: 10px; font-family: var(--fonte-display); font-weight: 500; text-transform: uppercase;
+  font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.02; color: #fff;
+}
+.doc-cab__data { margin-top: 14px; color: var(--cinza); }
+.doc { padding: 28px 0 56px; }
+.doc > section { margin-top: 44px; }
+.doc > section:first-child { margin-top: 0; }
+.doc > section > * + * { margin-top: 12px; }
+.doc > section > h3 { margin-top: 26px; }
+.doc h2 { font-family: var(--fonte-display); font-weight: 500; text-transform: uppercase; font-size: 1.55rem; line-height: 1.1; color: var(--vinho); }
+.doc h3 { font-size: 1.05rem; font-weight: 800; }
+.doc p, .doc li { max-width: 70ch; }
+.doc ul { margin-bottom: 0; padding-left: 1.25em; display: grid; gap: 6px; }
+.doc a:not(.btn) { color: var(--vinho); font-weight: 700; text-underline-offset: 3px; }
+.doc code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: .86em; background: var(--creme-2); padding: 1px 5px; border-radius: 4px; }
+.doc__resumo { padding: 20px 20px 22px; background: var(--papel); border-radius: var(--raio); box-shadow: var(--sombra); border-left: 4px solid var(--amarelo); }
+.doc__resumo ul { list-style: none; padding: 0; gap: 10px; }
+.doc__resumo li { position: relative; padding-left: 20px; }
+.doc__resumo li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px; border-radius: 2px; background: var(--amarelo); }
+.doc ul.doc__lojas { list-style: none; padding: 0; gap: 2px; }
+.doc__contatos { margin-bottom: 0; display: grid; gap: 12px; padding: 14px 16px; background: var(--papel); border-radius: var(--raio-p); box-shadow: var(--sombra); }
+.doc__contatos dt { font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-suave); }
+.doc__contatos dd { margin: 2px 0 0; font-weight: 700; }
+.doc__caixa { display: grid; gap: 12px; padding: 16px 18px; background: var(--papel); border-radius: var(--raio-p); box-shadow: var(--sombra); }
+.doc__acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.doc__acoes .btn { flex: 1 1 240px; }
+.doc__acoes .btn[aria-pressed="true"] { background: var(--vinho); color: #fff; }
+.doc__ok { font-weight: 700; color: var(--verde); }
+.doc__ok:empty { display: none; }
+.doc__voltar { margin-top: 48px; }
+
+/* tabelas: no celular cada linha vira um cartão com o nome de cada coluna */
+.tabela {
+  width: 100%; border-collapse: collapse; font-size: .92rem; line-height: 1.45;
+  background: var(--papel); border-radius: var(--raio-p); box-shadow: var(--sombra); overflow: hidden;
+}
+.tabela th, .tabela td { padding: 12px 14px; text-align: left; vertical-align: top; border-top: 1px solid var(--linha); }
+.tabela th { font-weight: 500; }
+.tabela tbody th b { font-weight: 800; }
+.tabela thead th { border-top: 0; background: var(--creme-2); font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+@media (max-width: 699.98px) {
+  .tabela, .tabela tbody, .tabela tr, .tabela th, .tabela td { display: block; }
+  .tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tabela tr { padding: 8px 0 10px; border-top: 1px solid var(--linha); }
+  .tabela tbody tr:first-child { border-top: 0; }
+  .tabela th, .tabela td { border: 0; padding: 4px 16px; }
+  .tabela td::before {
+    content: attr(data-rotulo); display: block; font-size: .7rem; font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--texto-suave);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

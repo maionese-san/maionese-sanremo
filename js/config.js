@@ -16,6 +16,14 @@ window.SANREMO_CONFIG = {
   instagram: 'maionesesanremo',
   cnpj: '', // aparece no rodapé quando preenchido (ex.: '00.000.000/0001-00')
 
+  // Página de privacidade (privacidade.html, LGPD). Preencha com os dados do
+  // proprietário; campo vazio = a linha não aparece. O CNPJ é o de cima.
+  privacidade: {
+    razaoSocial: '', // nome empresarial que consta no CNPJ
+    encarregado: '', // pessoa que responde pelos dados pessoais (LGPD, art. 41)
+    email: '',       // e-mail para pedidos sobre dados pessoais (além do WhatsApp)
+  },
+
   // Primeira linha da mensagem de pedido que chega no WhatsApp.
   mensagemAbertura: 'Olá! Quero fazer um pedido pelo site 😋',
   // Mensagem dos botões de contato ("tirar dúvida").

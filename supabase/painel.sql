@@ -47,9 +47,16 @@ drop policy if exists "painel altera" on public.produtos_estado;
 create policy "painel altera" on public.produtos_estado
   for update to authenticated using (public.eh_admin()) with check (public.eh_admin());
 
+-- Permissões: zera e libera só o necessário (o site lê, o painel cria e altera;
+-- ninguém apaga). As regras acima (RLS) ainda limitam a escrita ao admin.
+revoke all on public.produtos_estado from public, anon, authenticated;
 grant select on public.produtos_estado to anon, authenticated;
 grant insert, update on public.produtos_estado to authenticated;
-revoke all on public.admins from anon, authenticated;
+revoke all on public.admins from public, anon, authenticated;
+
+-- eh_admin() só é usada nas regras de quem está logado.
+revoke execute on function public.eh_admin() from public, anon;
+grant execute on function public.eh_admin() to authenticated;
 
 create or replace function public.marcar_atualizado_em()
 returns trigger
@@ -74,9 +81,20 @@ insert into public.produtos_estado (id) values
   ('farofa'), ('feijao'), ('risoto'), ('arroz-grega'), ('arroz-branco'), ('canudinho')
 on conflict (id) do nothing;
 
--- O usuário criado em Authentication → Users vira admin do painel.
--- Antes, desligue "Allow new users to sign up" (Authentication → Sign In /
--- Providers): este passo transforma em admin TODO usuário que existir.
+-- Admin do painel: SÓ o e-mail criado em Authentication → Users.
+-- Troque EMAIL_DO_PAINEL abaixo pelo e-mail do painel antes de rodar. Com o
+-- texto EMAIL_DO_PAINEL nada muda, então rodar de novo não promove ninguém.
+-- Mantenha desligado "Allow new users to sign up" (Authentication → Sign In /
+-- Providers): o painel não precisa de cadastro público.
 insert into public.admins (user_id)
-  select id from auth.users
+  select id from auth.users where email = lower(trim('EMAIL_DO_PAINEL'))
 on conflict (user_id) do nothing;
+
+-- Conferência (aparece no resultado): todas as contas e quem é admin.
+-- O certo é ter uma conta só, a do painel, com admin = true. Conta estranha:
+-- apague em Authentication → Users (sai do admin junto).
+select u.email, u.created_at, u.last_sign_in_at,
+       (a.user_id is not null) as admin
+  from auth.users u
+  left join public.admins a on a.user_id = u.id
+ order by u.created_at;

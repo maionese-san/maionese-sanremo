@@ -13,10 +13,14 @@ da ePadoca), mas a loja pediu para **não divulgar** no site: `entrega.ativa` es
 ```
 index.html            página
 404.html              página de "não encontrada" (endereço que não existe)
+privacidade.html      política de privacidade e cookies (LGPD)
 css/estilo.css        visual (paleta da marca: carvão, vinho #7e171a, amarelo #ffb400)
-js/config.js          WhatsApp, lojas, horários, entrega, pagamentos, datas especiais
+js/config.js          WhatsApp, lojas, horários, entrega, pagamentos, datas especiais, dados da empresa
 js/cardapio.js        produtos, preços, dias de venda e fotos
 js/app.js             lógica (fluxo em etapas, carrinho, regras de dia/horário, mensagem do WhatsApp)
+js/ads.js             aviso de cookies + Google Ads (só carrega depois do "Aceitar")
+js/privacidade.js     preenche a página de privacidade e liga os botões dela
+fontes/               fontes do site e do painel (servidas daqui, sem Google Fonts)
 img/                  logo, foto de destaque, imagem de compartilhamento
 img/produtos/         fotos dos produtos (WebP, proporção 3:2)
 ```
@@ -100,12 +104,18 @@ O domínio atual está na Hostinger (servidor `hcdn`, DNS `dns-parking.com`).
    Na Vercel não precisa: ela usa o `404.html` sozinha.
 4. Teste no celular: monte um pedido e confira a mensagem que chega no WhatsApp.
    Abra também um endereço inventado (ex.: `/teste`) para ver a página 404.
+5. Privacidade: no `privacidade.html`, item 5 ("Com quem compartilhamos"), troque
+   a linha da **Vercel** pela **Hostinger** (hospedagem, servidor no Brasil ou onde
+   o plano indicar) e atualize a data do topo.
 
 ## Google Ads
 
-A tag `AW-11486099084` do site anterior foi mantida. Para contar como conversão
+A tag `AW-11486099084` do site anterior foi mantida, mas **só carrega depois que
+a pessoa toca em "Aceitar" no aviso de cookies** (LGPD; veja "Privacidade"
+abaixo). Quem recusa não manda nada para o Google, então o Google Ads passa a
+contar menos visitas do que antes: é o esperado. Para contar como conversão
 cada pedido enviado, crie a ação de conversão no Google Ads e coloque o rótulo em
-`js/config.js` → `googleAds.conversao`.
+`js/config.js` → `googleAds.conversao` (só é enviada para quem aceitou).
 
 Atenção: a mensagem antiga começava com "vim pelo google". A nova começa com
 "Quero fazer um pedido pelo site". Se a loja usa esse texto para medir anúncios,
@@ -113,7 +123,8 @@ ajuste `mensagemAbertura`.
 
 ## Painel da loja (`/admin`)
 
-Página para o celular, com um login só. Para cada produto a loja escolhe:
+Página para o celular, com um login só. Para entrar: tocar no **©** do rodapé do site
+(link escondido, parece texto comum) ou abrir `/admin/` direto. Para cada produto a loja escolhe:
 
 - **Disponível**
 - **Esgotado hoje:** no site, o item aparece apagado com "Esgotado hoje" e não
@@ -125,11 +136,22 @@ Página para o celular, com um login só. Para cada produto a loja escolhe:
 
 Produto novo, foto, texto e dias de venda continuam pelo suporte (`js/cardapio.js`).
 
-Os dados ficam no Supabase (tabela `produtos_estado`). O site lê a tabela ao
-abrir; só o usuário do painel altera, e isso é garantido pelas regras (RLS) do
-banco. Se o Supabase não responder em 3,5 s, o site usa só o `js/cardapio.js`.
+Os dados ficam no Supabase (tabela `produtos_estado`). Só o usuário do painel
+altera, e isso é garantido pelas regras (RLS) do banco.
+
+O site **não espera** o Supabase para abrir: mostra o último estado guardado no
+aparelho (na primeira visita, só o `js/cardapio.js`) e confere o banco em
+segundo plano, de novo ao voltar para a aba. Se a loja mudou algo, a tela se
+atualiza sozinha; item do pedido que saiu do cardápio é tirado com um aviso.
+Se o Supabase não responder, fica valendo o último estado conhecido.
+
+O painel é otimista: o toque muda o card na hora ("· salvando…" ao lado do
+nome) e, se o banco recusar, o card volta sozinho e um aviso diz o motivo.
+Preço que não salvou fica no campo com "Salvar preço" para tentar de novo.
+
 Sem `supabase` em `js/config.js`, o painel mostra "não configurado" e o site
-funciona como antes.
+funciona como antes. Se a URL do Supabase mudar, troque também o
+`<link rel="preconnect">` no `index.html` e no `admin/index.html`.
 
 **Configurar (uma vez), no Supabase da Maionese:**
 
@@ -138,7 +160,9 @@ funciona como antes.
 3. Authentication → Users → Add user → Create new user: e-mail e senha do
    painel, com **Auto Confirm User** marcado (o e-mail não precisa existir, o
    Supabase não manda nada).
-4. SQL Editor: colar e rodar `supabase/painel.sql`.
+4. SQL Editor: colar `supabase/painel.sql`, trocar `EMAIL_DO_PAINEL` pelo
+   e-mail do passo 3 e rodar. O resultado lista as contas: só a do painel,
+   com `admin = true`. Rodar de novo com `EMAIL_DO_PAINEL` não promove ninguém.
 5. Project Settings → API Keys: copiar a URL do projeto e a chave
    **publishable** (ou a "anon", nas chaves antigas) para `js/config.js` →
    `supabase`. Nunca a chave secreta/`service_role`.
@@ -149,6 +173,51 @@ SQL Editor:
 
 O plano grátis do Supabase pausa projetos parados. Se pausar, o site continua
 com o `js/cardapio.js` e o painel não salva até alguém reativar no dashboard.
+
+## Segurança
+
+- **Cabeçalhos** (`vercel.json`): CSP, `X-Frame-Options`, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`. O `/admin` tem CSP própria, mais
+  fechada: só scripts do site e conexão só com o Supabase da loja.
+- **Nada de `<script>` escrito dentro do HTML**: a CSP bloqueia. Script novo vai
+  em arquivo `.js` (veja `js/ads.js` e `js/404.js`). Serviço externo novo
+  (outro script, outro Supabase) precisa entrar na CSP do `vercel.json`.
+- **Supabase:** cadastro público desligado (Authentication → Sign In /
+  Providers → *Allow new users to sign up*). Só o e-mail do painel é admin.
+  O site usa só a chave pública (`publishable`); escrita é barrada pelo RLS.
+- **Não publicados:** `README.md` e `supabase/` (`.vercelignore`).
+- **Hostinger:** os cabeçalhos do `vercel.json` não valem lá. Na mudança,
+  repetir em `.htaccess` e não subir `.git/`, `supabase/`, `README.md` nem `proposta/`.
+- **Pedido:** o total vai calculado pelo navegador e o cliente pode editar a
+  mensagem antes de enviar. A loja confere preços e total no WhatsApp.
+
+## Privacidade (LGPD)
+
+O que o site faz para cumprir a LGPD (Lei 13.709/2018) e as regras da ANPD
+(guia de cookies, Resoluções CD/ANPD nº 2/2022, 15/2024, 18/2024 e 19/2024):
+
+- **Política de privacidade** em `privacidade.html`: quem é o controlador, que
+  dados, para quê, base legal, prazo, com quem compartilha (e transferência
+  internacional), direitos do titular, como pedir e prazo de resposta (15 dias).
+  Link no rodapé, no aviso de cookies e na etapa "Confira e envie" do pedido.
+  Razão social, CNPJ, encarregado e e-mail saem de `js/config.js` →
+  `cnpj` e `privacidade` (vazio = a linha não aparece).
+- **Cookies:** o único rastreamento é o Google Ads, e ele **só carrega depois do
+  "Aceitar"** (`js/ads.js`, Consent Mode com tudo negado por padrão). "Recusar" e
+  "Aceitar" têm o mesmo peso visual, de propósito (o guia da ANPD pede escolha
+  livre, então aqui não vale destacar o "Aceitar"). A escolha vale 6 meses.
+  "Preferências de cookies" no rodapé reabre o aviso; recusar depois de aceitar
+  apaga os cookies `_gcl_*`.
+- **Fontes no próprio site** (`fontes/`): o Google Fonts recebia o IP de cada
+  visitante sem necessidade.
+- **Dados no aparelho:** nome, carrinho e rascunho ficam só no `localStorage`.
+  A página de privacidade tem o botão "Apagar dados deste aparelho".
+- **Mudou o que o site coleta?** (outro script de anúncio, Analytics, pixel da
+  Meta, formulário novo, entrega com endereço…) Atualize `privacidade.html`
+  (tabelas e data do topo) e, se mexer em cookies, aumente `VERSAO` em
+  `js/ads.js`: o aviso volta para todo mundo escolher de novo.
+- **Testar:** em aba anônima, o aviso aparece e, antes do "Aceitar", a aba
+  Network não mostra nada de `google`/`doubleclick`.
 
 ## Confirmado pela loja (27/11/2026, mensagens e áudios no WhatsApp)
 
@@ -175,3 +244,16 @@ com o `js/cardapio.js` e o painel não salva até alguém reativar no dashboard.
 - [ ] **Textos de "Nossa história"**, incluindo "8 a 10 toneladas de maionese por mês".
 - [ ] **CNPJ no rodapé** (`config.js` → `cnpj`), recomendado para venda online
       (Decreto 7.962/2013).
+- [ ] **LGPD: dados da empresa** para a página de privacidade (`config.js` →
+      `privacidade`): razão social, CNPJ e um e-mail para pedidos sobre dados.
+- [ ] **LGPD: encarregado (DPO).** Se a empresa é ME/EPP (agente de pequeno
+      porte, Resolução CD/ANPD nº 2/2022), não precisa indicar, basta o canal (o
+      WhatsApp já está na página). Se não for, indicar uma pessoa e preencher
+      `privacidade.encarregado`.
+- [ ] **LGPD: termos de proteção de dados dos fornecedores.** Na conta de cada um,
+      aceitar e guardar: Google Ads (Termos de Processamento de Dados), Vercel
+      (DPA) e Supabase (DPA). É o que sustenta a transferência internacional
+      citada na política.
+- [ ] **LGPD: conversas do WhatsApp.** Combinar com a loja por quanto tempo
+      guardar as conversas de pedido e apagar as antigas (a política diz
+      "enquanto for preciso para atender o pedido e cumprir obrigações legais").
