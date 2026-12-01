@@ -70,6 +70,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html {
+  touch-action: manipulation; /* sem zoom de toque duplo (zoom bloqueado: ver js/sem-zoom.js) */
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--topo-h) + 16px);
   -webkit-text-size-adjust: 100%;

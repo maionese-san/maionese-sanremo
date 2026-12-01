@@ -43,6 +43,7 @@ nesta pasta.
 | Esgotado hoje / fora / preço   | a loja faz sozinha no painel: `/admin` (veja abaixo)          |
 | Loja só de balcão              | `js/config.js` → `encomenda: false` na loja                   |
 | Ligar a entrega no pedido      | `js/config.js` → `entrega.ativa: true` (+ `pagamentos`)       |
+| Liberar o zoom (está bloqueado) | `js/sem-zoom.js`: instruções no topo do arquivo            |
 
 Horário `null` significa "a loja abre, mas o horário não foi informado". Nesse caso,
 o site mostra "consulte" e o cliente escolhe "Combinar o horário pelo WhatsApp".
