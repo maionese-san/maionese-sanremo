@@ -618,6 +618,7 @@
   }
 
   function renderPasso() {
+    if (passoAtual !== 'enviado') ajustarAgenda(); // o dia padrão define quais categorias viram etapa
     const lista = passos();
     const i = lista.indexOf(passoAtual);
     const enviado = passoAtual === 'enviado';
@@ -692,6 +693,7 @@
      ------------------------------------------------------------------ */
   /** Etapa que pode ser mostrada agora (não deixa pular a retirada nem enviar vazio). */
   function etapaPermitida(passo) {
+    ajustarAgenda();
     const lista = passos();
     if (passo === 'enviado') return qtdTotal() && ultimoLink ? 'enviado' : etapaPermitida('enviar');
     if (!lista.includes(passo) || passo === 'retirada') return 'retirada';
