@@ -35,7 +35,11 @@
   const CHAVE_CARRINHO = 'sanremo:carrinho';
   const CHAVE_CLIENTE = 'sanremo:cliente';
 
-  const linkWhatsApp = (texto) => `https://wa.me/${CFG.whatsapp}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+  // Com texto, vai direto para api.whatsapp.com: o redirecionamento do wa.me
+  // corrompe emojis (o 😋 da abertura chegava como "�").
+  const linkWhatsApp = (texto) => texto
+    ? `https://api.whatsapp.com/send?phone=${CFG.whatsapp}&text=${encodeURIComponent(texto)}`
+    : `https://wa.me/${CFG.whatsapp}`;
 
   /* datas */
   const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
