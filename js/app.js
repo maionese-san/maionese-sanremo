@@ -1,5 +1,9 @@
 /* =====================================================================
-   Maionese San Remo — cardápio, pedido e envio pelo WhatsApp
+   Maionese San Remo — pedido em etapas e envio pelo WhatsApp
+   Fluxo: início (hero "Monte seu pedido") → retirada (dia, loja e horário)
+   → uma etapa por categoria do cardápio → conferir e enviar → enviado.
+   Cada etapa tem endereço próprio (#pedido/retirada, #pedido/maionese…),
+   então o botão "voltar" do celular volta uma etapa.
    Sem dependências. Dados em js/config.js e js/cardapio.js.
    ===================================================================== */
 (async function () {
@@ -19,6 +23,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = (id) => `<svg class="ico" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const texto = (v) => (typeof v === 'string' ? v : '');
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const centavos = (preco) => Math.round(preco * 100);
   const dinheiro = (cent) => moeda.format(cent / 100);
@@ -33,13 +38,23 @@
     },
   };
   const CHAVE_CARRINHO = 'sanremo:carrinho';
-  const CHAVE_CLIENTE = 'sanremo:cliente';
+  const CHAVE_CLIENTE = 'sanremo:cliente';     // nome, loja preferida etc. (fica entre pedidos)
+  const CHAVE_RASCUNHO = 'sanremo:rascunho';   // dia, horário e observações do pedido em andamento
+  const CHAVE_ENVIO = 'sanremo:ultimo-envio';  // link do último pedido enviado (tela "enviado")
 
   // Com texto, vai direto para api.whatsapp.com: o redirecionamento do wa.me
   // corrompe emojis (o 😋 da abertura chegava como "�").
-  const linkWhatsApp = (texto) => texto
-    ? `https://api.whatsapp.com/send?phone=${CFG.whatsapp}&text=${encodeURIComponent(texto)}`
+  const linkWhatsApp = (txt) => txt
+    ? `https://api.whatsapp.com/send?phone=${CFG.whatsapp}&text=${encodeURIComponent(txt)}`
     : `https://wa.me/${CFG.whatsapp}`;
+
+  /** Rola sem animação (a troca de etapa não deve "deslizar" a página). */
+  function rolar(el) {
+    const html = document.documentElement;
+    html.style.scrollBehavior = 'auto';
+    if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
+    html.style.scrollBehavior = '';
+  }
 
   /* datas */
   const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -54,6 +69,15 @@
   const hora = (min) => { const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h${dois(m)}` : `${h}h`; };
   const temDia = (horarios, d) => Object.prototype.hasOwnProperty.call(horarios, d);
   const consecutivos = (a, b) => SEMANA.indexOf(b) === SEMANA.indexOf(a) + 1;
+  const artigoDia = (d) => (d.getDay() === 0 || d.getDay() === 6 ? 'no' : 'na');
+
+  /** "hoje", "amanhã", "na sexta", "no sábado" */
+  function nomeDoDia(d) {
+    const hoje = diaZero(new Date());
+    if (iso(d) === iso(hoje)) return 'hoje';
+    if (iso(d) === iso(diaZero(hoje, 1))) return 'amanhã';
+    return `${artigoDia(d)} ${DIAS[d.getDay()]}`;
+  }
 
   /** Agrupa dias da semana em faixas: [5,6,0] -> "sex a dom"; [6,0] -> "sáb, dom". */
   function faixasDeDias(dias, curto) {
@@ -170,27 +194,150 @@
     if (!PRODUTOS[id]) return;
     const antes = carrinho[id] || 0;
     const q = Math.max(0, Math.min(99, antes + delta));
+    if (q === antes) return;
     if (q) carrinho[id] = q; else delete carrinho[id];
     memoria.gravar(CHAVE_CARRINHO, carrinho);
     atualizar(id);
-    if (delta > 0) {
-      pulsar();
-      if (!dlg.open && antes === 0) avisar(`${PRODUTOS[id].nome} no pedido`);
-    }
+    if (delta > 0) pulsar();
   }
 
   /* ------------------------------------------------------------------
-     Cardápio
+     Pedido em andamento (dia, loja, horário, dados do cliente)
      ------------------------------------------------------------------ */
+  const cliente = memoria.ler(CHAVE_CLIENTE, {}) || {};
+  const rascunho = memoria.ler(CHAVE_RASCUNHO, {}) || {};
+  const pedido = {
+    modo: cliente.modo === 'entrega' && ENTREGA_ATIVA ? 'entrega' : 'retirar',
+    loja: LOJAS_ENCOMENDA.some((l) => l.id === cliente.loja) ? cliente.loja : (LOJAS_ENCOMENDA[0] || CFG.lojas[0]).id,
+    data: texto(rascunho.data) || null,
+    hora: texto(rascunho.hora),
+    obs: texto(rascunho.obs),
+    nome: texto(cliente.nome),
+    endereco: texto(cliente.endereco),
+    bairro: texto(cliente.bairro),
+    complemento: texto(cliente.complemento),
+    pagamento: (CFG.pagamentos || []).includes(cliente.pagamento) ? cliente.pagamento : '',
+    troco: '',
+  };
+  function guardarPedido() {
+    const p = pedido;
+    memoria.gravar(CHAVE_CLIENTE, { modo: p.modo, loja: p.loja, pagamento: p.pagamento, nome: p.nome, endereco: p.endereco, bairro: p.bairro, complemento: p.complemento });
+    memoria.gravar(CHAVE_RASCUNHO, { data: p.data, hora: p.hora, obs: p.obs });
+  }
+
+  const diaPedido = () => (pedido.data ? deIso(pedido.data) : null);
+  const baseEntrega = () => LOJAS[CFG.entrega && CFG.entrega.lojaBase] || CFG.lojas[0];
+  const baseAgenda = () => (pedido.modo === 'entrega' ? baseEntrega() : LOJAS[pedido.loja]);
+
+  function opcoesHorario(loja, data) {
+    const ex = expediente(loja, data);
+    if (!ex.aberta) return [];
+    const agora = new Date();
+    const hoje = iso(data) === iso(agora);
+    const ops = [];
+    if (ex.abre === null) {
+      if (hoje) ops.push({ v: 'asap', t: 'Assim que possível' });
+      ops.push({ v: 'combinar', t: 'Combinar o horário pelo WhatsApp' });
+      return ops;
+    }
+    const passo = 30;
+    const folga = CFG.antecedenciaMinutos || 30;
+    const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+    let inicio = ex.abre;
+    if (hoje) {
+      if (agoraMin >= ex.abre && agoraMin < ex.fecha - folga) ops.push({ v: 'asap', t: 'Assim que possível' });
+      inicio = Math.max(inicio, Math.ceil((agoraMin + folga) / passo) * passo);
+    }
+    for (let m = inicio; m <= ex.fecha - passo; m += passo) ops.push({ v: String(m), t: hora(m) });
+    return ops;
+  }
+
+  /** Próximos dias, com as lojas que atendem encomenda em cada um. */
+  function diasDoPedido() {
+    const hoje = diaZero(new Date());
+    const lista = [];
+    for (let i = 0; i < (CFG.diasParaAgendar || 7); i++) {
+      const d = diaZero(hoje, i);
+      const lojas = pedido.modo === 'entrega'
+        ? [baseEntrega()].filter((l) => opcoesHorario(l, d).length > 0)
+        : LOJAS_ENCOMENDA.filter((l) => opcoesHorario(l, d).length > 0);
+      const rotulo = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : cap(DIAS_CURTOS[d.getDay()]);
+      const sub = i <= 1 ? `${DIAS_CURTOS[d.getDay()]} ${ddmm(d)}` : ddmm(d);
+      lista.push({ d, lojas, ok: lojas.length > 0, rotulo, sub });
+    }
+    return lista;
+  }
+
+  /** Deixa dia, loja e horário sempre válidos (defaults inteligentes). */
+  function ajustarAgenda() {
+    const dias = diasDoPedido();
+    if (!dias.some((x) => x.ok && iso(x.d) === pedido.data)) {
+      // primeiro dia em que tudo o que já está no pedido sai; senão, o primeiro dia aberto
+      const tudoSai = (x) => itens().every(({ p }) => itemDisponivel(p, x.d));
+      const alvo = dias.find((x) => x.ok && tudoSai(x)) || dias.find((x) => x.ok);
+      pedido.data = alvo ? iso(alvo.d) : null;
+      pedido.hora = '';
+    }
+    const dia = dias.find((x) => iso(x.d) === pedido.data) || null;
+    if (pedido.modo === 'retirar' && dia && !dia.lojas.some((l) => l.id === pedido.loja)) {
+      pedido.loja = dia.lojas[0].id;
+      pedido.hora = '';
+    }
+    const ops = dia ? opcoesHorario(baseAgenda(), dia.d) : [];
+    if (!ops.some((o) => o.v === pedido.hora)) {
+      pedido.hora = ops.length === 1 || (ops[0] && ops[0].v === 'asap') ? ops[0].v : '';
+    }
+    return { dias, dia, ops };
+  }
+
+  function errosRetirada() {
+    const { dia } = ajustarAgenda();
+    const e = {};
+    if (pedido.modo === 'entrega') {
+      if (!pedido.endereco.trim()) e.endereco = 'Informe a rua e o número.';
+      if (!pedido.bairro.trim()) e.bairro = 'Informe o bairro.';
+    }
+    if (!dia) e.data = 'Escolha o dia.';
+    else if (!pedido.hora) e.hora = 'Escolha o horário.';
+    return e;
+  }
+  const retiradaValida = () => !Object.keys(errosRetirada()).length;
+
+  const indisponiveis = () => {
+    const d = diaPedido();
+    return d ? itens().filter(({ p }) => !itemDisponivel(p, d)).map(({ p }) => p) : [];
+  };
+
+  /* ------------------------------------------------------------------
+     Etapas
+     ------------------------------------------------------------------ */
+  const categoria = (id) => CARDAPIO.find((c) => c.id === id);
+  /** Itens da categoria que saem no dia do pedido (os esgotados continuam à vista, apagados). */
+  const itensDoDia = (cat) => { const d = diaPedido(); return cat.itens.filter((p) => !d || saiNoDiaDaSemana(p, d)); };
+  const categoriasDoDia = () => CARDAPIO.filter((c) => itensDoDia(c).length > 0);
+  const passos = () => ['retirada', ...categoriasDoDia().map((c) => c.id), 'enviar'];
+  const nomePasso = (p) => (p === 'retirada' ? (ENTREGA_ATIVA ? 'Receber' : 'Retirada') : p === 'enviar' ? 'Enviar' : (categoria(p) || {}).titulo || p);
+
+  function cabecalho(p) {
+    if (p === 'retirada') {
+      if (ENTREGA_ATIVA) return { titulo: 'Como e quando receber?', desc: 'Escolha se retira na loja ou recebe em casa, e para quando.' };
+      return { titulo: 'Quando e onde retirar?', desc: 'Escolha o dia, a loja e o horário. O pedido fica reservado: é só chegar e retirar.' };
+    }
+    if (p === 'enviar') return { titulo: 'Confira e envie', desc: 'O pedido vai pronto para o WhatsApp da loja. Lá é só tocar em enviar.' };
+    if (p === 'enviado') return { titulo: 'Pedido pronto no WhatsApp!', desc: 'Agora é só tocar em enviar na conversa. A loja confirma o pedido e o horário por lá.' };
+    const c = categoria(p);
+    return { titulo: c.titulo, desc: c.descricao || '' };
+  }
+
+  /* --- cardápio (etapas de categoria) --- */
   const porUnidade = (u) => (u ? `por ${u}` : '');
 
-  /** Controle de quantidade. No cardápio, item esgotado no dia escolhido mostra o selo em vez de "Adicionar". */
+  /** Controle de quantidade. No cardápio, item esgotado no dia do pedido mostra o selo em vez de "Adicionar". */
   function htmlControle(id, noCardapio = false) {
     const p = PRODUTOS[id];
     const q = carrinho[id] || 0;
-    if (!q && noCardapio && pedido.data && esgotadoNoDia(p, deIso(pedido.data))) {
-      return '<span class="selo-esgotado">Esgotado hoje</span>';
-    }
+    const d = diaPedido();
+    if (!q && noCardapio && d && esgotadoNoDia(p, d)) return '<span class="selo-esgotado">Esgotado hoje</span>';
     if (!q) {
       return `<button type="button" class="btn-add" data-add="${id}">${ico('mais')}<span>Adicionar</span><span class="visualmente-oculto"> ${esc(p.nome)}</span></button>`;
     }
@@ -201,175 +348,657 @@
       </div>`;
   }
 
-  /** Para itens sem restrição de dia: avisa os dias em que só algumas lojas abrem. */
-  function notaTodoDia() {
-    const grupos = [];
-    SEMANA.forEach((d) => {
-      const lojas = CFG.lojas.filter((l) => temDia(l.horarios, d));
-      if (!lojas.length || lojas.length === CFG.lojas.length) return;
-      const nomes = listaTexto(lojas.map((l) => l.nome));
-      const g = grupos.find((x) => x.nomes === nomes);
-      if (g) g.dias.push(d); else grupos.push({ nomes, dias: [d] });
-    });
-    if (!grupos.length) return 'Todos os dias em que as lojas abrem.';
-    return `Todos os dias. ${grupos.map((g) => `De ${textoDias(g.dias, { feriados: false }).toLowerCase()}, só na loja ${g.nomes}`).join('; ')}.`;
-  }
-
-  function htmlDestaque(cat) {
-    const dias = [...new Set(cat.itens.flatMap((p) => p.dias || []))];
-    return `<section class="categoria" id="cat-${cat.id}" aria-labelledby="t-${cat.id}">
-      <div class="destaque no-escuro">
-        <div class="destaque__foto"><img src="${esc(cat.foto)}" alt="" width="528" height="396" loading="lazy"></div>
+  function htmlDestaque(cat, lista) {
+    const d = diaPedido();
+    return `<div class="destaque no-escuro">
+        <div class="destaque__foto"><img src="${esc(cat.foto)}" alt="" width="528" height="396"></div>
         <div class="destaque__info">
-          ${cat.sobretitulo ? `<p class="sobretitulo">${esc(cat.sobretitulo)}</p>` : ''}
-          <h3 class="destaque__titulo" id="t-${cat.id}">${esc(cat.titulo)}</h3>
-          ${cat.descricao ? `<p class="destaque__desc">${esc(cat.descricao)}</p>` : ''}
-          <ul class="tamanhos">
-            ${cat.itens.map((p) => `<li class="tamanho">
+          <ul class="tamanhos" aria-label="Tamanhos">
+            ${lista.map((p) => `<li class="tamanho${d && esgotadoNoDia(p, d) ? ' esgotado' : ''}">
               <div class="tamanho__txt"><span class="tamanho__nome">${esc(p.tamanho || p.nome)}</span><span class="tamanho__det">${esc(p.detalhe)}</span></div>
               <div class="tamanho__lado"><span class="tamanho__preco">${dinheiro(PRODUTOS[p.id].cent)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id, true)}</div></div>
             </li>`).join('')}
           </ul>
-          <p class="destaque__nota">${ico('cal')}<span>${esc(dias.length ? textoDias(dias) : notaTodoDia())}</span></p>
         </div>
-      </div>
-    </section>`;
+      </div>`;
   }
 
   function htmlProduto(p) {
-    return `<article class="produto" id="p-${p.id}">
-      <div class="produto__foto"><img src="${esc(p.foto)}" alt="${esc(p.nome)}" width="675" height="450" loading="lazy"></div>
-      <div class="produto__info">
-        <h4 class="produto__nome">${esc(p.nome)}</h4>
-        <p class="produto__detalhe">${esc(p.detalhe)}</p>
-        <div class="produto__rodape">
-          <p class="preco">${dinheiro(PRODUTOS[p.id].cent)}<small>${esc(porUnidade(p.unidade))}</small></p>
-          <div class="acao" data-acao="${p.id}">${htmlControle(p.id, true)}</div>
+    const d = diaPedido();
+    return `<article class="produto${d && esgotadoNoDia(p, d) ? ' esgotado' : ''}" id="p-${p.id}">
+        <div class="produto__foto"><img src="${esc(p.foto)}" alt="${esc(p.nome)}" width="675" height="450" loading="lazy"></div>
+        <div class="produto__info">
+          <h2 class="produto__nome">${esc(p.nome)}</h2>
+          <p class="produto__detalhe">${esc(p.detalhe)}</p>
+          <div class="produto__rodape">
+            <p class="preco">${dinheiro(PRODUTOS[p.id].cent)}<small>${esc(porUnidade(p.unidade))}</small></p>
+            <div class="acao" data-acao="${p.id}">${htmlControle(p.id, true)}</div>
+          </div>
         </div>
-      </div>
-    </article>`;
+      </article>`;
   }
 
-  function renderCardapio() {
-    $('[data-cardapio]').innerHTML = CARDAPIO.map((cat) => (cat.destaque ? htmlDestaque(cat) : `
-      <section class="categoria" id="cat-${cat.id}" aria-labelledby="t-${cat.id}">
-        <div class="categoria__topo">
-          <h3 class="categoria__titulo" id="t-${cat.id}">${esc(cat.titulo)}</h3>
-          ${cat.descricao ? `<p class="categoria__desc">${esc(cat.descricao)}</p>` : ''}
-        </div>
-        <div class="grade">${cat.itens.map(htmlProduto).join('')}</div>
-      </section>`)).join('');
-    $('[data-categorias]').innerHTML = CARDAPIO.map((cat) => `<a href="#cat-${cat.id}" data-cat="${cat.id}">${esc(cat.titulo)}</a>`).join('');
+  function htmlCategoria(cat) {
+    const lista = itensDoDia(cat);
+    return `<div data-catalogo>${cat.destaque ? htmlDestaque(cat, lista) : `<div class="grade">${lista.map(htmlProduto).join('')}</div>`}</div>`;
+  }
+
+  /* --- etapa: retirada (dia, loja e horário) --- */
+  function notaDia(dias, dia) {
+    if (!dia) return '';
+    const linhas = [];
+    if (especial(dia.d) === 'feriado') linhas.push('Feriado: cardápio completo.');
+    const total = Object.keys(PRODUTOS).length;
+    const sai = (d) => Object.values(PRODUTOS).filter((p) => saiNoDiaDaSemana(p, d)).length;
+    if (sai(dia.d) < total) {
+      const completos = dias.filter((y) => y.ok && sai(y.d) === total).slice(0, 2);
+      linhas.push(`${cap(nomeDoDia(dia.d))} o cardápio é reduzido.${completos.length ? ` Cardápio completo ${listaTexto(completos.map((y) => nomeDoDia(y.d)))}.` : ''}`);
+    }
+    return linhas.length ? `<p class="nota">${esc(linhas.join(' '))}</p>` : '';
+  }
+
+  function htmlOpcaoLoja(l, dia) {
+    let info = '';
+    let ok = true;
+    if (dia) {
+      const ex = expediente(l, dia.d);
+      ok = dia.lojas.includes(l);
+      info = !ex.aberta ? `Fechada ${nomeDoDia(dia.d)}`
+        : !ok ? 'Sem horário disponível hoje'
+          : ex.abre === null ? 'Horário combinado pelo WhatsApp'
+            : `Aberta das ${hora(ex.abre)} às ${hora(ex.fecha)}`;
+    }
+    return `<label class="opcao-loja">
+        <input type="radio" name="loja" value="${l.id}"${ok ? '' : ' disabled'}${ok && pedido.loja === l.id ? ' checked' : ''}>
+        <span><b>${esc(l.nome)}${l.selo ? `<em>${esc(l.selo)}</em>` : ''}</b><small>${esc(l.endereco)}</small>${info ? `<small class="opcao-loja__info">${esc(info)}</small>` : ''}</span>
+      </label>`;
+  }
+
+  function htmlRetirada() {
+    const { dias, dia, ops } = ajustarAgenda();
+    const h = [];
+    if (ENTREGA_ATIVA) {
+      h.push(`<fieldset class="grupo"><legend>Como você quer receber?</legend><div class="modos">
+        ${[['retirar', 'loja', 'Retirar na loja', 'Sem taxa'], ['entrega', 'moto', 'Entrega', 'Taxa a combinar']].map(([v, i, t, s]) => `<label class="opcao">
+          <input type="radio" name="modo" value="${v}"${pedido.modo === v ? ' checked' : ''}><span>${ico(i)}<b>${t}</b><small>${s}</small></span>
+        </label>`).join('')}</div></fieldset>`);
+    }
+    if (!dias.some((x) => x.ok)) {
+      h.push(`<div class="alerta"><p class="alerta__tit">${ico('alerta')}Sem horários para encomenda nos próximos dias</p>
+        <p>Fale com a gente pelo WhatsApp para combinar o pedido.</p></div>`);
+    }
+    h.push(`<fieldset class="grupo" data-campo="data"><legend>Para quando?</legend>
+        <div class="dias">${dias.map((x) => `<label class="dia">
+          <input type="radio" name="data" value="${iso(x.d)}"${x.ok ? '' : ' disabled'}${iso(x.d) === pedido.data ? ' checked' : ''}>
+          <span><b>${esc(x.rotulo)}</b><small>${x.ok ? esc(x.sub) : 'fechado'}</small></span>
+        </label>`).join('')}</div>
+        ${notaDia(dias, dia)}
+      </fieldset>`);
+    if (pedido.modo === 'retirar') {
+      const n = LOJAS_BALCAO.length;
+      const balcao = n ? `${n === 1 ? 'A loja' : 'As lojas'} ${listaTexto(LOJAS_BALCAO.map((l) => l.nome))} ${n === 1 ? 'atende' : 'atendem'} só no balcão, sem encomenda.` : '';
+      h.push(`<fieldset class="grupo"><legend>Em qual loja?</legend>
+          <div class="lista-lojas">${LOJAS_ENCOMENDA.map((l) => htmlOpcaoLoja(l, dia)).join('')}</div>
+          ${balcao ? `<p class="nota">${esc(balcao)}</p>` : ''}
+        </fieldset>`);
+    } else {
+      h.push(`<fieldset class="grupo"><legend>Endereço de entrega</legend>
+          <label class="campo" data-campo="endereco"><span>Rua e número</span><input name="endereco" autocomplete="address-line1" placeholder="Ex.: Rua Brigadeiro Franco, 1500" value="${esc(pedido.endereco)}"></label>
+          <label class="campo" data-campo="bairro"><span>Bairro</span><input name="bairro" autocomplete="address-level3" value="${esc(pedido.bairro)}"></label>
+          <label class="campo"><span>Complemento ou referência <i>(opcional)</i></span><input name="complemento" autocomplete="address-line2" placeholder="Ex.: ap. 32, bloco B" value="${esc(pedido.complemento)}"></label>
+          ${CFG.entrega && CFG.entrega.aviso ? `<p class="nota">${esc(CFG.entrega.aviso)}</p>` : ''}
+        </fieldset>`);
+    }
+    let notaHora = '';
+    if (dia) {
+      const ex = expediente(baseAgenda(), dia.d);
+      if (ex.abre === null) notaHora = 'O horário deste dia é confirmado pelo WhatsApp.';
+      else if (pedido.modo === 'entrega') notaHora = `Entregas das ${hora(ex.abre)} às ${hora(ex.fecha)} ${nomeDoDia(dia.d)}.`;
+    }
+    h.push(`<div class="grupo">
+        <label class="campo" data-campo="hora"><span>Horário</span>
+          <select name="hora"${ops.length ? '' : ' disabled'}><option value="">${ops.length ? 'Escolha o horário' : 'Sem horário neste dia'}</option>${ops.map((o) => `<option value="${o.v}"${o.v === pedido.hora ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
+        </label>
+        ${notaHora ? `<p class="nota">${esc(notaHora)}</p>` : ''}
+      </div>`);
+    h.push(`<div data-alerta-box>${htmlAlerta()}</div>`);
+    return h.join('');
+  }
+
+  /** Itens do pedido que não saem (ou esgotaram) no dia escolhido. */
+  function htmlAlerta() {
+    const lista = indisponiveis();
+    if (!lista.length) return '';
+    const d = diaPedido();
+    const artigo = artigoDia(d);
+    const porDia = lista.some((p) => !saiNoDiaDaSemana(p, d));
+    return `<div class="alerta" role="status">
+        <p class="alerta__tit">${ico('alerta')}${lista.length === 1 ? 'Um item do pedido não sai' : 'Alguns itens do pedido não saem'} ${artigo} ${DIAS[d.getDay()]}</p>
+        <ul>${lista.map((p) => `<li><b>${esc(p.nome)}</b>: ${saiNoDiaDaSemana(p, d) ? 'esgotado hoje' : `só ${esc(textoDias(p.dias).toLowerCase())}`}</li>`).join('')}</ul>
+        <p>Escolha outro dia ou tire ${lista.length === 1 ? 'o item' : 'os itens'} do pedido.${porDia ? ` Se ${artigo === 'no' ? 'o' : 'a'} ${DIAS[d.getDay()]} for feriado, pode enviar assim mesmo.` : ''}</p>
+        <button type="button" class="btn-link" data-remover-indisponiveis>Tirar ${lista.length === 1 ? 'esse item' : 'esses itens'} do pedido</button>
+      </div>`;
+  }
+
+  /* --- etapa: conferir e enviar --- */
+  function htmlItens() {
+    const d = diaPedido();
+    return itens().map(({ p, q }) => {
+      const fora = d && !itemDisponivel(p, d);
+      return `<li class="item" data-item="${p.id}">
+          <img src="${esc(p.foto)}" alt="" width="56" height="56" loading="lazy">
+          <div class="item__info">
+            <span class="item__nome">${esc(p.nome)}</span>
+            <span class="item__preco">${dinheiro(p.cent)} ${esc(porUnidade(p.unidade))}</span>
+            ${fora ? `<span class="chip-dias">${ico('alerta')}${esgotadoNoDia(p, d) ? 'Esgotado hoje' : 'Não sai neste dia'}</span>` : ''}
+          </div>
+          <div class="item__lado"><span class="item__total" data-linha-total="${p.id}">${dinheiro(p.cent * q)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id)}</div></div>
+        </li>`;
+    }).join('');
+  }
+
+  function htmlSugestoes() {
+    const d = diaPedido();
+    const temMaionese = Object.keys(carrinho).some((id) => PRODUTOS[id].categoria === 'maionese');
+    const lista = (CFG.sugestoes || [])
+      .filter((id) => PRODUTOS[id] && !carrinho[id] && !(PRODUTOS[id].categoria === 'maionese' && temMaionese))
+      .filter((id) => !d || itemDisponivel(PRODUTOS[id], d))
+      .slice(0, 2);
+    if (!qtdTotal() || !lista.length) return '';
+    return `<div class="sugestoes"><p class="sugestoes__titulo">Combina com o seu pedido</p>
+      <ul class="sugestoes__lista">${lista.map((id) => {
+        const p = PRODUTOS[id];
+        return `<li class="sugestao"><img src="${esc(p.foto)}" alt="" width="44" height="44" loading="lazy">
+          <span><b>${esc(p.nome)}</b><small>${dinheiro(p.cent)}</small></span>
+          <button type="button" class="btn-add" data-add="${id}">${ico('mais')}<span>Adicionar</span><span class="visualmente-oculto"> ${esc(p.nome)}</span></button></li>`;
+      }).join('')}</ul></div>`;
+  }
+
+  function quandoTexto() {
+    const d = diaPedido();
+    if (!d) return '';
+    const agora = new Date();
+    const prefixo = iso(d) === iso(agora) ? 'hoje, ' : iso(d) === iso(diaZero(agora, 1)) ? 'amanhã, ' : '';
+    const h = pedido.hora === 'asap' ? 'assim que possível' : pedido.hora === 'combinar' ? 'horário a combinar' : pedido.hora ? `às ${hora(Number(pedido.hora))}` : '';
+    return `${prefixo}${DIAS[d.getDay()]} ${ddmm(d)}${h ? `, ${h}` : ''}`;
+  }
+
+  function htmlPagamento() {
+    return `<fieldset class="grupo"><legend>Pagamento na entrega</legend>
+        <div class="chips">${(CFG.pagamentos || []).map((f) => `<label class="chip">
+          <input type="radio" name="pagamento" value="${esc(f)}"${pedido.pagamento === f ? ' checked' : ''}><span>${esc(f)}</span>
+        </label>`).join('')}</div>
+        ${/dinheiro/i.test(pedido.pagamento) ? `<label class="campo"><span>Troco para quanto? <i>(opcional)</i></span><input name="troco" inputmode="decimal" placeholder="Ex.: 100" value="${esc(pedido.troco)}"></label>` : ''}
+      </fieldset>`;
+  }
+
+  function htmlEnviar() {
+    const primeira = passos()[1] || 'retirada';
+    if (!qtdTotal()) {
+      return `<div class="vazio">
+          <div class="vazio__icone">${ico('sacola')}</div>
+          <p class="vazio__titulo">Seu pedido está vazio</p>
+          <p>Que tal começar pela maionese mais famosa de Curitiba?</p>
+          <button type="button" class="btn btn--vinho" data-ir-passo="${primeira}">Escolher os itens</button>
+        </div>`;
+    }
+    const entrega = pedido.modo === 'entrega';
+    const loja = baseAgenda();
+    return `<section class="cartao" aria-labelledby="t-itens">
+        <div class="cartao__topo"><h2 id="t-itens">Itens</h2><button type="button" class="btn-link" data-ir-passo="${primeira}">Adicionar mais</button></div>
+        <ul class="itens" data-itens>${htmlItens()}</ul>
+        <p class="cartao__total"><span>Total dos itens</span><strong data-total>${dinheiro(valorTotal())}</strong></p>
+        ${entrega ? '<p class="nota">+ taxa de entrega, confirmada pelo WhatsApp.</p>' : ''}
+      </section>
+      <div data-alerta-box>${htmlAlerta()}</div>
+      <div data-sugestoes>${htmlSugestoes()}</div>
+      <section class="cartao" aria-labelledby="t-retirada">
+        <div class="cartao__topo"><h2 id="t-retirada">${entrega ? 'Entrega' : 'Retirada'}</h2><button type="button" class="btn-link" data-ir-passo="retirada">Alterar</button></div>
+        ${entrega
+          ? `<p class="cartao__linha">${ico('moto')}<span>${esc(pedido.endereco)} — ${esc(pedido.bairro)}${pedido.complemento ? `<br>${esc(pedido.complemento)}` : ''}</span></p>`
+          : `<p class="cartao__linha">${ico('loja')}<span><b>Loja ${esc(loja.nome)}</b><br>${esc(loja.endereco)}</span></p>`}
+        <p class="cartao__linha">${ico('cal')}<span>${esc(cap(quandoTexto()))}</span></p>
+      </section>
+      <label class="campo" data-campo="nome"><span>Seu nome</span><input name="nome" autocomplete="name" enterkeyhint="send" placeholder="Para a loja saber de quem é o pedido" value="${esc(pedido.nome)}"></label>
+      ${entrega ? htmlPagamento() : ''}
+      <label class="campo"><span>Observações <i>(opcional)</i></span><textarea name="obs" rows="2" placeholder="Ex.: separar em duas sacolas, maionese bem gelada…">${esc(pedido.obs)}</textarea></label>`;
+  }
+
+  /* --- etapa: enviado --- */
+  function htmlEnviado() {
+    const onde = pedido.modo === 'entrega' ? 'Entrega' : `Retirada na loja <b>${esc(baseAgenda().nome)}</b>`;
+    return `<div class="enviado">
+        <p class="cartao enviado__resumo">${onde}, ${esc(quandoTexto())}.<br>Total dos itens: <b>${dinheiro(valorTotal())}</b></p>
+        <a class="btn btn--wpp btn--bloco btn--grande" href="${esc(ultimoLink || linkWhatsApp(''))}" target="_blank" rel="noopener">${ico('wpp')}Abrir o WhatsApp de novo</a>
+        <button type="button" class="btn btn--leve btn--bloco" data-novo-pedido>Fazer um novo pedido</button>
+        <p class="nota">Seu pedido fica salvo neste aparelho até você começar um novo.</p>
+      </div>`;
   }
 
   /* ------------------------------------------------------------------
-     Dia do pedido: o cardápio mostra só o que sai nesse dia
+     Tela do fluxo
      ------------------------------------------------------------------ */
-  const artigoDia = (d) => (d.getDay() === 0 || d.getDay() === 6 ? 'no' : 'na');
-  /** "hoje", "amanhã", "na sexta", "no sábado" */
-  function nomeDoDia(d) {
-    const hoje = diaZero(new Date());
-    if (iso(d) === iso(hoje)) return 'hoje';
-    if (iso(d) === iso(diaZero(hoje, 1))) return 'amanhã';
-    return `${artigoDia(d)} ${DIAS[d.getDay()]}`;
-  }
-  const saiNoDia = (d) => Object.values(PRODUTOS).filter((p) => itemDisponivel(p, d));
+  const inicio = $('[data-inicio]');
+  const rodape = $('[data-rodape]');
+  const fluxo = $('[data-fluxo]');
+  const form = $('[data-fluxo-form]');
+  const conteudo = $('[data-fluxo-conteudo]');
+  const titulo = $('[data-fluxo-titulo]');
+  let emFluxo = false;
+  let passoAtual = null;
+  let ultimaRota = null;
+  let ultimoLink = texto(memoria.ler(CHAVE_ENVIO, ''));
 
-  /** Próximos dias em que pelo menos uma loja atende (hoje só entra se ainda der tempo). */
-  function diasDoCardapio() {
-    const hoje = diaZero(new Date());
-    const lista = [];
-    for (let i = 0; i < (CFG.diasParaAgendar || 7); i++) {
-      const d = diaZero(hoje, i);
-      const lojas = LOJAS_ENCOMENDA.filter((l) => opcoesHorario(l, d).length > 0);
-      if (!lojas.length) continue;
-      const rotulo = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : cap(DIAS_CURTOS[d.getDay()]);
-      const sub = i <= 1 ? `${DIAS_CURTOS[d.getDay()]} ${ddmm(d)}` : ddmm(d);
-      lista.push({ d, lojas, rotulo, sub });
+  function renderTrilha(lista, i) {
+    $('[data-trilha]').innerHTML = lista.map((p, k) => {
+      const nome = `<span class="trilha__nome">${esc(nomePasso(p))}</span>`;
+      if (k < i) return `<li class="feito"><button type="button" class="trilha__item" data-ir-passo="${p}">${nome}<span class="visualmente-oculto"> (feito, voltar para esta etapa)</span></button></li>`;
+      return `<li${k === i ? ' class="atual" aria-current="step"' : ''}><span class="trilha__item">${nome}</span></li>`;
+    }).join('');
+    const voltar = $('[data-voltar]');
+    voltar.setAttribute('aria-label', `Voltar para ${i > 0 ? nomePasso(lista[i - 1]).toLowerCase() : 'o início'}`);
+  }
+
+  function renderBarra() {
+    const barra = $('[data-fluxo-barra]');
+    const btn = $('[data-avancar]');
+    barra.hidden = passoAtual === 'enviado';
+    if (barra.hidden) return;
+    if (passoAtual === 'enviar') {
+      btn.className = 'btn btn--wpp btn--grande';
+      btn.innerHTML = `${ico('wpp')}Enviar pelo WhatsApp`;
+      btn.hidden = !qtdTotal();
+      return;
     }
-    return lista;
+    const cat = categoria(passoAtual);
+    const pular = !!cat && !cat.itens.some((p) => carrinho[p.id]);
+    btn.hidden = false;
+    btn.className = `btn ${pular ? 'btn--contorno' : 'btn--vinho'} btn--grande`;
+    btn.innerHTML = `${pular ? 'Pular' : 'Continuar'} ${ico('seta')}`;
   }
 
-  /** Esconde do cardápio (e do menu de categorias) o que não sai no dia escolhido.
-      O que esgotou continua à vista, apagado e com o selo "Esgotado hoje". */
-  function filtrarCardapio(data) {
-    CARDAPIO.forEach((cat) => {
-      const secao = $(`#cat-${cat.id}`);
-      let visiveis = 0;
-      cat.itens.forEach((p) => {
-        const ok = !data || saiNoDiaDaSemana(p, data);
-        if (ok) visiveis++;
-        const caixa = $(`[data-acao="${p.id}"]`, secao);
-        const el = caixa && caixa.closest('.produto, .tamanho');
-        if (!el) return;
-        el.hidden = !ok;
-        const esgotado = !!data && esgotadoNoDia(p, data);
-        if (el.classList.contains('esgotado') !== esgotado) {
-          el.classList.toggle('esgotado', esgotado);
-          if (!carrinho[p.id]) caixa.innerHTML = htmlControle(p.id, true);
-        }
-      });
-      if (secao) secao.hidden = !visiveis;
-      const link = $(`[data-cat="${cat.id}"]`);
-      if (link) link.hidden = !visiveis;
+  function renderPasso() {
+    const lista = passos();
+    const i = lista.indexOf(passoAtual);
+    const enviado = passoAtual === 'enviado';
+    const cat = categoria(passoAtual);
+    const cab = cabecalho(passoAtual);
+    fluxo.classList.toggle('fluxo--enviado', enviado);
+    fluxo.classList.toggle('fluxo--estreito', !cat);
+    $('[data-fluxo-cab]').hidden = enviado;
+    if (!enviado) renderTrilha(lista, i);
+    const sobre = $('[data-fluxo-passo]');
+    sobre.hidden = enviado;
+    sobre.textContent = i === lista.length - 1 ? 'Último passo' : `Passo ${i + 1} de ${lista.length}${cat && cat.sobretitulo ? ` · ${cat.sobretitulo}` : ''}`;
+    $('[data-fluxo-check]').hidden = !enviado;
+    titulo.textContent = cab.titulo;
+    const desc = $('[data-fluxo-desc]');
+    desc.textContent = cab.desc;
+    desc.hidden = !cab.desc;
+    conteudo.innerHTML = passoAtual === 'retirada' ? htmlRetirada()
+      : passoAtual === 'enviar' ? htmlEnviar()
+        : enviado ? htmlEnviado()
+          : htmlCategoria(cat);
+    renderBarra();
+  }
+
+  /** Re-renderiza a etapa atual (ex.: mudou o dia) mantendo o foco no campo que mudou. */
+  function rerender(el) {
+    const sel = el && el.name ? `[name="${el.name}"]${el.type === 'radio' ? `[value="${CSS.escape(el.value)}"]` : ''}` : null;
+    renderPasso();
+    const alvo = sel && $(sel, form);
+    if (alvo && !alvo.disabled) alvo.focus({ preventScroll: true });
+  }
+
+  function mostrarFluxo(passo) {
+    const trocou = !emFluxo || passo !== passoAtual;
+    emFluxo = true;
+    passoAtual = passo;
+    inicio.hidden = true;
+    rodape.hidden = true;
+    fluxo.hidden = false;
+    document.body.classList.add('em-fluxo');
+    renderPasso();
+    atualizarResumo();
+    if (!trocou) return;
+    form.classList.remove('entra'); void form.offsetWidth; form.classList.add('entra');
+    rolar();
+    titulo.focus({ preventScroll: true });
+  }
+
+  function mostrarInicio(hash) {
+    const vinhaDoFluxo = emFluxo;
+    emFluxo = false;
+    passoAtual = null;
+    fluxo.hidden = true;
+    inicio.hidden = false;
+    rodape.hidden = false;
+    document.body.classList.remove('em-fluxo');
+    if (vinhaDoFluxo) { // navegação comum na página: o navegador já rola até a âncora sozinho
+      const alvo = hash && hash !== '#inicio' && hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+      rolar(alvo);
+    }
+    // mede o botão do hero agora, sem esperar o observer (evita o botão fixo piscar)
+    const cta = $('.hero__cta');
+    if (cta) {
+      const r = cta.getBoundingClientRect();
+      ctaNaTela = r.bottom > $('[data-topo]').offsetHeight && r.top < window.innerHeight;
+    }
+    atualizarResumo();
+  }
+
+  /* ------------------------------------------------------------------
+     Rotas: #pedido/<etapa>. Qualquer outro endereço mostra o início.
+     ------------------------------------------------------------------ */
+  /** Etapa que pode ser mostrada agora (não deixa pular a retirada nem enviar vazio). */
+  function etapaPermitida(passo) {
+    const lista = passos();
+    if (passo === 'enviado') return qtdTotal() && ultimoLink ? 'enviado' : etapaPermitida('enviar');
+    if (!lista.includes(passo) || passo === 'retirada') return 'retirada';
+    if (!retiradaValida()) return 'retirada';
+    if (passo === 'enviar' && !qtdTotal()) return lista[1] || 'retirada';
+    return passo;
+  }
+
+  function rota(forcar) {
+    const h = location.hash;
+    if (h === ultimaRota && !forcar) return;
+    ultimaRota = h;
+    const m = h.match(/^#pedido(?:\/([\w-]+))?$/);
+    if (!m) { mostrarInicio(h); return; }
+    // "#pedido" sozinho continua de onde parou: com itens, vai para a conferência
+    const passo = etapaPermitida(m[1] || (qtdTotal() ? 'enviar' : 'retirada'));
+    const certo = `#pedido/${passo}`;
+    if (certo !== h) { history.replaceState(history.state, '', certo); ultimaRota = certo; }
+    mostrarFluxo(passo);
+  }
+
+  function navegar(hash) {
+    if (hash === location.hash) return;
+    history.pushState({ de: emFluxo ? passoAtual : 'inicio' }, '', hash);
+    rota();
+  }
+
+  /** "Voltar" usa o histórico quando a etapa anterior foi a última visitada (o voltar do celular fica igual). */
+  function voltar() {
+    const lista = passos();
+    const i = lista.indexOf(passoAtual);
+    const alvo = i > 0 ? `#pedido/${lista[i - 1]}` : '#inicio';
+    const de = history.state && history.state.de;
+    const deHash = de === 'inicio' ? '#inicio' : de ? `#pedido/${de}` : '';
+    if (deHash === alvo) { history.back(); return; }
+    history.replaceState(null, '', alvo);
+    rota();
+  }
+
+  /* ------------------------------------------------------------------
+     Avançar, validar e enviar
+     ------------------------------------------------------------------ */
+  const ALVO_ERRO = { data: 'input[name="data"]:not([disabled])', hora: 'select', nome: 'input', endereco: 'input', bairro: 'input' };
+
+  function limparErro(nome) {
+    const campo = $(`[data-campo="${nome}"]`, conteudo);
+    if (!campo) return;
+    campo.classList.remove('com-erro');
+    const msg = $(':scope > .erro', campo);
+    if (msg) msg.remove();
+    $$(ALVO_ERRO[nome], campo).forEach((el) => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+  }
+
+  /** Mostra os erros junto dos campos e põe o foco no primeiro. Devolve true se havia erro. */
+  function mostrarErros(erros) {
+    Object.keys(ALVO_ERRO).forEach(limparErro);
+    const nomes = Object.keys(erros);
+    nomes.forEach((nome) => {
+      const campo = $(`[data-campo="${nome}"]`, conteudo);
+      if (!campo) return;
+      campo.classList.add('com-erro');
+      const msg = document.createElement('small');
+      msg.className = 'erro';
+      msg.id = `erro-${nome}`;
+      msg.textContent = erros[nome];
+      campo.appendChild(msg);
+      $$(ALVO_ERRO[nome], campo).forEach((el) => { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', msg.id); });
+    });
+    if (!nomes.length) return false;
+    const campo = $(`[data-campo="${nomes[0]}"]`, conteudo);
+    const el = campo && $(ALVO_ERRO[nomes[0]], campo);
+    if (el) el.focus(); else if (campo) campo.scrollIntoView({ block: 'center' });
+    return true;
+  }
+
+  function avancar() {
+    if (passoAtual === 'enviar') { enviar(); return; }
+    if (passoAtual === 'retirada' && mostrarErros(errosRetirada())) return;
+    const lista = passos();
+    const prox = lista[lista.indexOf(passoAtual) + 1];
+    if (!prox) return;
+    if (prox === 'enviar' && !qtdTotal()) { avisar('Adicione pelo menos um item para continuar.'); return; }
+    navegar(`#pedido/${prox}`);
+  }
+
+  function montarMensagem() {
+    const d = diaPedido();
+    const L = [];
+    L.push(CFG.mensagemAbertura || 'Olá! Quero fazer um pedido.');
+    L.push('');
+    L.push('*PEDIDO*');
+    itens().forEach(({ p, q }) => {
+      const un = p.unidade && p.unidade !== 'unidade' ? ` (${p.unidade})` : '';
+      L.push(`${q}x ${p.nome}${un} — ${dinheiro(p.cent * q)}`);
+    });
+    L.push(`*Total: ${dinheiro(valorTotal())}*${pedido.modo === 'entrega' ? ' + entrega' : ''}`);
+    L.push('');
+    L.push(`*Nome:* ${pedido.nome.trim()}`);
+    if (pedido.modo === 'retirar') {
+      const loja = LOJAS[pedido.loja];
+      L.push(`*Retirada:* loja ${loja.nome} (${loja.endereco})`);
+    } else {
+      L.push(`*Entrega:* ${pedido.endereco.trim()} — ${pedido.bairro.trim()}`);
+      if (pedido.complemento.trim()) L.push(`*Complemento:* ${pedido.complemento.trim()}`);
+    }
+    L.push(`*Quando:* ${quandoTexto()}`);
+    if (pedido.modo === 'entrega' && pedido.pagamento) {
+      const troco = pedido.troco.replace(/[^\d,.]/g, '');
+      L.push(`*Pagamento:* ${pedido.pagamento}${/dinheiro/i.test(pedido.pagamento) && troco ? ` (troco para R$ ${troco})` : ''}`);
+    }
+    if (pedido.obs.trim()) L.push(`*Observações:* ${pedido.obs.trim()}`);
+    const faltam = indisponiveis();
+    const nomes = (lista) => lista.map((p) => p.nome.toLowerCase()).join(', ');
+    const foraDoDia = faltam.filter((p) => !saiNoDiaDaSemana(p, d));
+    const esgotados = faltam.filter((p) => saiNoDiaDaSemana(p, d));
+    if (foraDoDia.length) L.push(`_Obs.: escolhi um dia em que ${nomes(foraDoDia)} normalmente não sai._`);
+    if (esgotados.length) L.push(`_Obs.: o site mostrava ${nomes(esgotados)} como esgotado neste dia._`);
+    L.push('');
+    L.push('Pode confirmar, por favor?');
+    return L.join('\n');
+  }
+
+  function registrarConversao(cent) {
+    try {
+      const ga = CFG.googleAds;
+      if (typeof window.gtag === 'function' && ga && ga.id && ga.conversao) {
+        window.gtag('event', 'conversion', { send_to: `${ga.id}/${ga.conversao}`, value: cent / 100, currency: 'BRL' });
+      }
+    } catch (e) { /* nunca bloquear o pedido por causa de métrica */ }
+  }
+
+  function enviar() {
+    if (!qtdTotal()) return;
+    const errosR = errosRetirada();
+    if (Object.keys(errosR).length) {
+      // ex.: o horário escolhido já passou enquanto a pessoa montava o pedido
+      navegar('#pedido/retirada');
+      mostrarErros(errosR);
+      avisar('Confira o dia e o horário antes de enviar.');
+      return;
+    }
+    if (mostrarErros(pedido.nome.trim() ? {} : { nome: 'Diga seu nome para a loja saber de quem é o pedido.' })) return;
+    guardarPedido();
+    const url = linkWhatsApp(montarMensagem());
+    ultimoLink = url;
+    memoria.gravar(CHAVE_ENVIO, url);
+    registrarConversao(valorTotal());
+
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      navegar('#pedido/enviado');
+      window.location.href = url; // no celular abre direto o app do WhatsApp
+    } else {
+      const janela = window.open(url, '_blank');
+      if (janela) { try { janela.opener = null; } catch (err) { /* ok */ } }
+      navegar('#pedido/enviado');
+    }
+  }
+
+  function novoPedido() {
+    carrinho = {};
+    memoria.gravar(CHAVE_CARRINHO, carrinho);
+    pedido.data = null;
+    pedido.hora = '';
+    pedido.obs = '';
+    pedido.troco = '';
+    ultimoLink = '';
+    memoria.gravar(CHAVE_ENVIO, '');
+    guardarPedido();
+    atualizarResumo();
+    history.replaceState(null, '', '#pedido/retirada');
+    rota(true);
+    avisar('Pronto! Pode montar um novo pedido.');
+  }
+
+  function removerIndisponiveis() {
+    indisponiveis().forEach((p) => { delete carrinho[p.id]; });
+    memoria.gravar(CHAVE_CARRINHO, carrinho);
+    atualizar();
+    const alvo = passoAtual === 'retirada' ? $('input[name="data"]:checked', form) : null;
+    if (alvo) alvo.focus();
+  }
+
+  /** "Retirar aqui" no card da loja: já entra no pedido com a loja escolhida. */
+  function retirarEm(id) {
+    const loja = LOJAS[id];
+    if (!LOJAS_ENCOMENDA.includes(loja)) return;
+    pedido.modo = 'retirar';
+    pedido.loja = id;
+    const dias = diasDoPedido();
+    const atual = dias.find((x) => iso(x.d) === pedido.data);
+    if (!atual || !atual.lojas.includes(loja)) {
+      const x = dias.find((y) => y.lojas.includes(loja));
+      if (x) { pedido.data = iso(x.d); pedido.hora = ''; }
+    }
+    guardarPedido();
+    navegar('#pedido/retirada');
+  }
+
+  /* ------------------------------------------------------------------
+     Resumo (selo do topo, barras, totais) e controles
+     ------------------------------------------------------------------ */
+  function atualizarControles(id) {
+    const q = carrinho[id] || 0;
+    $$(`[data-acao="${id}"]`).forEach((box) => {
+      const passo = $('.passo', box);
+      if (q && passo) { // só muda o número: mantém foco e o anúncio do leitor de tela
+        $('output', passo).textContent = q;
+        const menos = $('[data-menos]', passo);
+        menos.innerHTML = ico(q === 1 ? 'lixo' : 'menos');
+        menos.setAttribute('aria-label', `${q === 1 ? 'Tirar do pedido' : 'Diminuir'}: ${PRODUTOS[id].nome}`);
+        return;
+      }
+      const tinhaFoco = box.contains(document.activeElement);
+      box.innerHTML = htmlControle(id, !!box.closest('[data-catalogo]'));
+      if (tinhaFoco) { const alvo = $(q ? '[data-mais]' : '[data-add]', box); if (alvo) alvo.focus(); }
     });
   }
 
-  let diasCardapio = [];
-
-  function renderQuando() {
-    const box = $('[data-quando]');
-    diasCardapio = diasDoCardapio();
-    if (!diasCardapio.length) { box.innerHTML = ''; filtrarCardapio(null); return; }
-    if (!diasCardapio.some((x) => iso(x.d) === pedido.data)) {
-      // primeiro dia em que tudo o que já está no pedido sai; senão, o primeiro dia de atendimento
-      const tudoSai = (x) => itens().every(({ p }) => itemDisponivel(p, x.d));
-      pedido.data = iso((diasCardapio.find(tudoSai) || diasCardapio[0]).d);
-    }
-    box.innerHTML = `<fieldset>
-        <legend>Para quando é o pedido?</legend>
-        <div class="dias">${diasCardapio.map((x) => `<label class="dia">
-          <input type="radio" name="dia-cardapio" value="${iso(x.d)}"${iso(x.d) === pedido.data ? ' checked' : ''}>
-          <span><b>${esc(x.rotulo)}</b><small>${esc(x.sub)}</small></span>
-        </label>`).join('')}</div>
-      </fieldset>
-      <div class="quando__nota" data-quando-nota aria-live="polite"></div>`;
-    filtrarCardapio(deIso(pedido.data));
-    renderNotaQuando();
+  function atualizarResumo() {
+    const qtd = qtdTotal();
+    const total = dinheiro(valorTotal());
+    const rotulo = qtd ? `${qtd} ${qtd === 1 ? 'item' : 'itens'}` : 'Nenhum item ainda';
+    $$('[data-qtd]').forEach((el) => { el.textContent = qtd; el.hidden = !qtd; });
+    $$('[data-total]').forEach((el) => { el.textContent = total; });
+    $$('[data-qtd-texto]').forEach((el) => { el.textContent = rotulo; });
+    $$('[data-cta-texto]').forEach((el) => { el.textContent = qtd ? 'Continuar meu pedido' : 'Monte seu pedido'; });
+    $$('[data-cta-nota]').forEach((el) => { el.textContent = qtd ? `Seu pedido está salvo: ${rotulo}, ${total}.` : 'Leva 2 minutos. Você envia pelo WhatsApp.'; });
+    $$('[data-sacola]').forEach((a) => a.setAttribute('aria-label', qtd ? `Pedido: ${rotulo}, ${total}` : 'Fazer pedido'));
+    const barra = $('[data-barra]');
+    barra.hidden = emFluxo;
+    barra.classList.toggle('barra--com-itens', qtd > 0);
+    barra.classList.toggle('barra--visivel', !emFluxo && !ctaNaTela);
+    $('[data-barra-qtd]').textContent = qtd;
+    $('[data-barra-txt]').innerHTML = qtd ? 'Continuar<span class="barra__txt-extra"> pedido</span>' : 'Monte seu pedido';
+    const link = $('[data-barra-link]');
+    if (qtd) link.setAttribute('aria-label', `Continuar pedido: ${rotulo}, ${total}`); else link.removeAttribute('aria-label');
   }
 
-  function renderNotaQuando() {
-    const box = $('[data-quando-nota]');
-    const x = box && diasCardapio.find((y) => iso(y.d) === pedido.data);
-    if (!x) return;
-    const linhas = [];
-    const nome = nomeDoDia(x.d);
-    if (especial(x.d) === 'feriado') linhas.push('Feriado: cardápio completo.');
-    if (x.lojas.length < LOJAS_ENCOMENDA.length) {
-      const nomes = listaTexto(x.lojas.map((l) => `${l.nome}${l.selo ? ` (${l.selo.toLowerCase()})` : ''}`));
-      linhas.push(`${cap(nome)}, só ${x.lojas.length === 1 ? `a loja ${nomes} abre` : `as lojas ${nomes} abrem`}.`);
-    }
-    const total = Object.keys(PRODUTOS).length;
-    if (saiNoDia(x.d).length < total) {
-      const completos = diasCardapio.filter((y) => saiNoDia(y.d).length === total).slice(0, 2);
-      if (completos.length) linhas.push(`Cardápio completo ${listaTexto(completos.map((y) => nomeDoDia(y.d)))}.`);
-    }
-    const fora = indisponiveis();
-    if (fora.length) {
-      linhas.push(`<span class="quando__alerta">Do seu pedido, ${esc(listaTexto(fora.map((p) => p.nome.toLowerCase())))} não ${fora.length === 1 ? 'sai' : 'saem'} ${esc(nome)}.</span>`);
-    }
-    box.innerHTML = linhas.map((l) => `<p>${l.startsWith('<span') ? l : esc(l)}</p>`).join('');
+  /* O botão fixo do rodapé só aparece quando o botão do hero não está na tela. */
+  let ctaNaTela = true;
+  function observarCtaDoHero() {
+    const cta = $('.hero__cta');
+    if (!cta || !('IntersectionObserver' in window)) { ctaNaTela = false; atualizarResumo(); return; }
+    new IntersectionObserver(([en]) => {
+      ctaNaTela = en.isIntersecting;
+      atualizarResumo();
+    }, { rootMargin: `-${parseInt(getComputedStyle(document.documentElement).getPropertyValue('--topo-h'), 10) || 62}px 0px 0px 0px` }).observe(cta);
   }
 
-  function escolherDia(valor) {
-    pedido.data = valor;
-    pedido.hora = '';
-    filtrarCardapio(deIso(valor));
-    renderNotaQuando();
+  function pulsar() {
+    $$('[data-pulsa]').forEach((el) => { el.classList.remove('pulsa'); void el.offsetWidth; el.classList.add('pulsa'); });
+    $$('[data-qtd]').forEach((el) => { el.classList.remove('pula'); void el.offsetWidth; el.classList.add('pula'); });
+  }
+
+  let timerAviso;
+  function avisar(txt) {
+    const t = $('[data-toast]');
+    t.innerHTML = `${ico('check')}<span>${esc(txt)}</span>`;
+    t.classList.add('visivel');
+    clearTimeout(timerAviso);
+    timerAviso = setTimeout(() => t.classList.remove('visivel'), 2600);
+  }
+
+  /** Re-renderiza mantendo o foco no controle equivalente (acessibilidade). */
+  function comFoco(container, render) {
+    const ativo = document.activeElement;
+    let alvo = null;
+    if (ativo && container.contains(ativo)) {
+      for (const a of ['data-add', 'data-mais', 'data-menos']) {
+        if (ativo.hasAttribute(a)) { alvo = [a, ativo.getAttribute(a)]; break; }
+      }
+    }
+    render();
+    if (!alvo || container.contains(document.activeElement)) return;
+    const [a, id] = alvo;
+    const opcoes = a === 'data-add' ? [`[data-mais="${id}"]`, `[data-add="${id}"]`]
+      : a === 'data-menos' ? [`[data-menos="${id}"]`, `[data-add="${id}"]`] : [`[${a}="${id}"]`];
+    for (const s of opcoes) { const el = $(s, container); if (el) { el.focus(); return; } }
+    const outro = $('[data-menos], [data-mais], [data-add]', container);
+    (outro || titulo).focus({ preventScroll: true });
+  }
+
+  function atualizar(id) {
+    if (id) atualizarControles(id); else Object.keys(PRODUTOS).forEach(atualizarControles);
+    atualizarResumo();
+    if (!emFluxo) return;
+    if (passoAtual === 'enviar') {
+      const ul = $('[data-itens]', conteudo);
+      if (!qtdTotal() || !ul) { renderPasso(); if (!qtdTotal()) titulo.focus({ preventScroll: true }); return; }
+      const mesmos = $$('[data-item]', ul).map((li) => li.dataset.item).join() === Object.keys(carrinho).join();
+      comFoco(conteudo, () => {
+        if (mesmos) itens().forEach(({ p, q }) => { const el = $(`[data-linha-total="${p.id}"]`, ul); if (el) el.textContent = dinheiro(p.cent * q); });
+        else ul.innerHTML = htmlItens();
+        const sug = $('[data-sugestoes]', conteudo);
+        if (sug) sug.innerHTML = htmlSugestoes();
+        const al = $('[data-alerta-box]', conteudo);
+        if (al) al.innerHTML = htmlAlerta();
+      });
+    } else if (passoAtual === 'retirada') {
+      const al = $('[data-alerta-box]', conteudo);
+      if (al) al.innerHTML = htmlAlerta();
+    }
+    renderBarra();
   }
 
   /* ------------------------------------------------------------------
-     Lojas
+     Lojas (página inicial)
      ------------------------------------------------------------------ */
   function linhasHorario(loja) {
     const linhas = [];
@@ -400,8 +1029,7 @@
       const d = diaZero(hoje, i);
       const e = expediente(loja, d);
       if (e.aberta) {
-        const quando = i === 1 ? 'amanhã' : (d.getDay() === 6 || d.getDay() === 0 ? 'no ' : 'na ') + DIAS[d.getDay()];
-        return { aberto: false, texto: `Fechada agora · abre ${quando}${e.abre !== null ? ` às ${hora(e.abre)}` : ''}` };
+        return { aberto: false, texto: `Fechada agora · abre ${i === 1 ? 'amanhã' : nomeDoDia(d)}${e.abre !== null ? ` às ${hora(e.abre)}` : ''}` };
       }
     }
     return null;
@@ -426,546 +1054,45 @@
   }
 
   /* ------------------------------------------------------------------
-     Resumo (selo do topo, barra, totais) e controles
-     ------------------------------------------------------------------ */
-  function atualizarControles(id) {
-    const q = carrinho[id] || 0;
-    $$(`[data-acao="${id}"]`).forEach((box) => {
-      const passo = $('.passo', box);
-      if (q && passo) { // só muda o número: mantém foco e o anúncio do leitor de tela
-        $('output', passo).textContent = q;
-        const menos = $('[data-menos]', passo);
-        menos.innerHTML = ico(q === 1 ? 'lixo' : 'menos');
-        menos.setAttribute('aria-label', `${q === 1 ? 'Tirar do pedido' : 'Diminuir'}: ${PRODUTOS[id].nome}`);
-        return;
-      }
-      const tinhaFoco = box.contains(document.activeElement);
-      box.innerHTML = htmlControle(id, !!box.closest('[data-cardapio]'));
-      if (tinhaFoco) { const alvo = $(q ? '[data-mais]' : '[data-add]', box); if (alvo) alvo.focus(); }
-    });
-  }
-
-  function atualizarResumo() {
-    const qtd = qtdTotal();
-    const total = dinheiro(valorTotal());
-    $$('[data-qtd]').forEach((el) => { el.textContent = qtd; el.hidden = !qtd; });
-    $$('[data-abrir-pedido]').forEach((b) => b.setAttribute('aria-label', qtd ? `Ver pedido: ${qtd} ${qtd === 1 ? 'item' : 'itens'}, ${total}` : 'Ver pedido (vazio)'));
-    $('[data-barra]').hidden = !qtd;
-    document.body.classList.toggle('tem-itens', qtd > 0);
-    $('[data-barra-qtd]').textContent = qtd;
-    $('[data-barra-total]').textContent = total;
-    $$('[data-total]').forEach((el) => { el.textContent = total; });
-  }
-
-  function pulsar() {
-    const barra = $('[data-barra]');
-    barra.classList.remove('pulsa'); void barra.offsetWidth; barra.classList.add('pulsa');
-    $$('[data-qtd]').forEach((el) => { el.classList.remove('pula'); void el.offsetWidth; el.classList.add('pula'); });
-  }
-
-  let timerAviso;
-  function avisar(texto) {
-    const t = $('[data-toast]');
-    t.innerHTML = `${ico('check')}<span>${esc(texto)}</span>`;
-    t.classList.add('visivel');
-    clearTimeout(timerAviso);
-    timerAviso = setTimeout(() => t.classList.remove('visivel'), 2400);
-  }
-
-  /** Re-renderiza mantendo o foco no controle equivalente (acessibilidade). */
-  function comFoco(container, render) {
-    const ativo = document.activeElement;
-    let alvo = null;
-    if (ativo && container.contains(ativo)) {
-      for (const a of ['data-add', 'data-mais', 'data-menos']) {
-        if (ativo.hasAttribute(a)) { alvo = [a, ativo.getAttribute(a)]; break; }
-      }
-    }
-    render();
-    if (!alvo) return;
-    const [a, id] = alvo;
-    const opcoes = a === 'data-add' ? [`[data-mais="${id}"]`, `[data-add="${id}"]`]
-      : a === 'data-menos' ? [`[data-menos="${id}"]`, `[data-add="${id}"]`] : [`[${a}="${id}"]`];
-    for (const s of opcoes) { const el = $(s, container); if (el) { el.focus(); return; } }
-    const outro = $('[data-menos], [data-mais], [data-add]', container);
-    (outro || $('[data-pedido-titulo]')).focus();
-  }
-
-  function atualizar(id) {
-    if (id) atualizarControles(id); else Object.keys(PRODUTOS).forEach(atualizarControles);
-    atualizarResumo();
-    renderNotaQuando();
-    if (!dlg.open) return;
-    if (etapa === 'itens') {
-      const naTela = $$('[data-item]', $('[data-itens]')).map((li) => li.dataset.item).join();
-      if (naTela && naTela === Object.keys(carrinho).join()) {
-        itens().forEach(({ p, q }) => { const el = $(`[data-linha-total="${p.id}"]`); if (el) el.textContent = dinheiro(p.cent * q); });
-      } else {
-        comFoco($('[data-etapa="itens"]'), renderItens);
-      }
-      ajustarRodape();
-    }
-    if (etapa === 'dados') {
-      if (!qtdTotal()) { irPara('itens'); return; }
-      renderAlerta(); renderResumo();
-    }
-  }
-
-  /* ------------------------------------------------------------------
-     Gaveta do pedido
-     ------------------------------------------------------------------ */
-  const dlg = $('[data-pedido]');
-  const form = $('#form-pedido');
-  let etapa = 'itens';
-  let ultimoLink = linkWhatsApp('');
-
-  const clienteSalvo = memoria.ler(CHAVE_CLIENTE, {});
-  const pedido = {
-    modo: clienteSalvo.modo === 'entrega' && ENTREGA_ATIVA ? 'entrega' : 'retirar',
-    loja: LOJAS_ENCOMENDA.some((l) => l.id === clienteSalvo.loja) ? clienteSalvo.loja : LOJAS_ENCOMENDA[0].id,
-    data: null,
-    hora: '',
-    pagamento: (CFG.pagamentos || []).includes(clienteSalvo.pagamento) ? clienteSalvo.pagamento : '',
-  };
-
-  function abrirPedido(qual = 'itens') {
-    irPara(qual, false);
-    if (!dlg.open) dlg.showModal();
-  }
-  function fecharPedido() {
-    if (!dlg.open || dlg.classList.contains('saindo')) return;
-    const fim = () => { dlg.classList.remove('saindo'); dlg.close(); };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { fim(); return; }
-    dlg.classList.add('saindo');
-    setTimeout(fim, 190);
-  }
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); fecharPedido(); });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) fecharPedido(); });
-
-  const TITULOS = { itens: 'Seu pedido', dados: ENTREGA_ATIVA ? 'Retirada ou entrega' : 'Retirada', enviado: 'Pedido enviado' };
-  const ORDEM = ['itens', 'dados', 'enviado'];
-
-  function irPara(qual, focar = true) {
-    etapa = qual;
-    $$('[data-etapa]').forEach((s) => { s.hidden = s.dataset.etapa !== qual; });
-    $('[data-pedido-titulo]').textContent = TITULOS[qual];
-    $('[data-voltar]').hidden = qual !== 'dados';
-    const pos = ORDEM.indexOf(qual);
-    $$('[data-passo]').forEach((li) => {
-      const i = ORDEM.indexOf(li.dataset.passo);
-      if (i === pos) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-      li.classList.toggle('feito', i < pos);
-    });
-    if (qual === 'itens') renderItens();
-    if (qual === 'dados') renderDados();
-    ajustarRodape();
-    $('[data-corpo]').scrollTop = 0;
-    if (focar) $('[data-pedido-titulo]').focus({ preventScroll: true });
-  }
-
-  function ajustarRodape() {
-    const vazio = !qtdTotal();
-    $('[data-rodape-pedido]').hidden = etapa === 'enviado' || (etapa === 'itens' && vazio);
-    $('[data-continuar]').hidden = etapa !== 'itens' || vazio;
-    $('[data-enviar]').hidden = etapa !== 'dados';
-  }
-
-  /* etapa 1: itens */
-  function renderItens() {
-    const lista = itens();
-    $('[data-vazio]').hidden = lista.length > 0;
-    $('[data-itens]').hidden = !lista.length;
-    $('[data-itens]').innerHTML = lista.map(({ p, q }) => `<li class="item" data-item="${p.id}">
-        <img src="${esc(p.foto)}" alt="" width="56" height="56" loading="lazy">
-        <div class="item__info">
-          <span class="item__nome">${esc(p.nome)}</span>
-          <span class="item__preco">${dinheiro(p.cent)} ${esc(porUnidade(p.unidade))}</span>
-          ${pedido.data && esgotadoNoDia(p, deIso(pedido.data)) ? '<span class="chip-dias">Esgotado hoje</span>'
-            : p.dias ? `<span class="chip-dias">${ico('cal')}${esc(textoDias(p.dias, { curto: true }))}</span>` : ''}
-        </div>
-        <div class="item__lado"><span class="item__total" data-linha-total="${p.id}">${dinheiro(p.cent * q)}</span><div class="acao" data-acao="${p.id}">${htmlControle(p.id)}</div></div>
-      </li>`).join('');
-    renderSugestoes();
-  }
-
-  function renderSugestoes() {
-    const box = $('[data-sugestoes]');
-    const temMaionese = Object.keys(carrinho).some((id) => PRODUTOS[id].categoria === 'maionese');
-    const lista = (CFG.sugestoes || [])
-      .filter((id) => PRODUTOS[id] && !carrinho[id] && !(PRODUTOS[id].categoria === 'maionese' && temMaionese))
-      .filter((id) => !pedido.data || itemDisponivel(PRODUTOS[id], deIso(pedido.data)))
-      .slice(0, 2);
-    if (!qtdTotal() || !lista.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<p class="sugestoes__titulo">Combina com o seu pedido</p>
-      <ul class="sugestoes__lista">${lista.map((id) => {
-        const p = PRODUTOS[id];
-        return `<li class="sugestao"><img src="${esc(p.foto)}" alt="" width="44" height="44" loading="lazy">
-          <span><b>${esc(p.nome)}</b><small>${dinheiro(p.cent)}</small></span>
-          <button type="button" class="btn-add" data-add="${id}">${ico('mais')}<span>Adicionar</span><span class="visualmente-oculto"> ${esc(p.nome)}</span></button></li>`;
-      }).join('')}</ul>`;
-  }
-
-  /* etapa 2: retirada/entrega, dia e horário, dados */
-  const baseAgenda = () => (pedido.modo === 'entrega' ? LOJAS[CFG.entrega.lojaBase] || CFG.lojas[0] : LOJAS[pedido.loja]);
-
-  function opcoesHorario(loja, data) {
-    const ex = expediente(loja, data);
-    if (!ex.aberta) return [];
-    const agora = new Date();
-    const hoje = iso(data) === iso(agora);
-    const ops = [];
-    if (ex.abre === null) {
-      if (hoje) ops.push({ v: 'asap', t: 'Assim que possível' });
-      ops.push({ v: 'combinar', t: 'Combinar o horário pelo WhatsApp' });
-      return ops;
-    }
-    const passo = 30;
-    const folga = CFG.antecedenciaMinutos || 30;
-    const agoraMin = agora.getHours() * 60 + agora.getMinutes();
-    let inicio = ex.abre;
-    if (hoje) {
-      if (agoraMin >= ex.abre && agoraMin < ex.fecha - folga) ops.push({ v: 'asap', t: 'Assim que possível' });
-      inicio = Math.max(inicio, Math.ceil((agoraMin + folga) / passo) * passo);
-    }
-    for (let m = inicio; m <= ex.fecha - passo; m += passo) ops.push({ v: String(m), t: hora(m) });
-    return ops;
-  }
-
-  function diasAgendaveis() {
-    const loja = baseAgenda();
-    const hoje = diaZero(new Date());
-    const n = CFG.diasParaAgendar || 7;
-    const lista = [];
-    for (let i = 0; i < n; i++) {
-      const d = diaZero(hoje, i);
-      const ok = opcoesHorario(loja, d).length > 0;
-      const rotulo = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : cap(DIAS_CURTOS[d.getDay()]);
-      const sub = i <= 1 ? `${DIAS_CURTOS[d.getDay()]} ${ddmm(d)}` : ddmm(d);
-      lista.push({ d, ok, rotulo, sub });
-    }
-    return lista;
-  }
-
-  function renderDados() {
-    if (!form.dataset.preenchido) {
-      ['nome', 'endereco', 'bairro', 'complemento'].forEach((k) => {
-        if (clienteSalvo[k] && form.elements[k] && !form.elements[k].value) form.elements[k].value = clienteSalvo[k];
-      });
-      $('[data-aviso-entrega]').textContent = (CFG.entrega && CFG.entrega.aviso) || '';
-      form.dataset.preenchido = '1';
-    }
-    if (!ENTREGA_ATIVA) pedido.modo = 'retirar';
-    $('[data-modos]').hidden = !ENTREGA_ATIVA;
-    $$('input[name="modo"]', form).forEach((r) => { r.checked = r.value === pedido.modo; });
-    $$('[data-bloco="retirar"]').forEach((el) => { el.hidden = pedido.modo !== 'retirar'; });
-    $$('[data-bloco="entrega"]').forEach((el) => { el.hidden = pedido.modo !== 'entrega'; });
-    renderListaLojas();
-    renderDias();
-    renderPagamentos();
-    renderResumo();
-  }
-
-  function renderListaLojas() {
-    $('[data-lista-lojas]').innerHTML = LOJAS_ENCOMENDA.map((l) => {
-      const dias = Object.keys(l.horarios).map(Number);
-      const abre = dias.length === 7 ? 'Abre todos os dias' : `Abre ${textoDias(dias, { curto: true }).toLowerCase()}`;
-      return `<label class="opcao-loja">
-        <input type="radio" name="loja" value="${l.id}"${pedido.loja === l.id ? ' checked' : ''}>
-        <span><b>${esc(l.nome)}${l.selo ? `<em>${esc(l.selo)}</em>` : ''}</b><small>${esc(l.endereco)}</small><small>${esc(abre)}</small></span>
-      </label>`;
-    }).join('');
-    const nota = $('[data-nota-balcao]');
-    if (nota) {
-      const n = LOJAS_BALCAO.length;
-      nota.hidden = !n;
-      nota.textContent = n ? `${n === 1 ? 'A loja' : 'As lojas'} ${listaTexto(LOJAS_BALCAO.map((l) => l.nome))} ${n === 1 ? 'atende' : 'atendem'} só no balcão, sem encomenda.` : '';
-    }
-  }
-
-  function renderDias() {
-    const dias = diasAgendaveis();
-    if (!dias.some((x) => x.ok && iso(x.d) === pedido.data)) {
-      // sugere o primeiro dia em que todos os itens do pedido saem; senão, o primeiro dia aberto
-      const tudoSai = (x) => itens().every(({ p }) => itemDisponivel(p, x.d));
-      const escolhido = dias.find((x) => x.ok && tudoSai(x)) || dias.find((x) => x.ok);
-      pedido.data = escolhido ? iso(escolhido.d) : null;
-    }
-    $('[data-dias]').innerHTML = dias.map((x) => `<label class="dia">
-        <input type="radio" name="data" value="${iso(x.d)}"${x.ok ? '' : ' disabled'}${iso(x.d) === pedido.data ? ' checked' : ''}>
-        <span><b>${esc(x.rotulo)}</b><small>${x.ok ? esc(x.sub) : 'fechado'}</small></span>
-      </label>`).join('');
-    renderHoras();
-    renderAlerta();
-    if (pedido.data) renderQuando(); // o cardápio acompanha o dia escolhido aqui
-  }
-
-  function renderHoras() {
-    const sel = $('[data-hora]');
-    const loja = baseAgenda();
-    const data = pedido.data ? deIso(pedido.data) : null;
-    const ops = data ? opcoesHorario(loja, data) : [];
-    if (!ops.some((o) => o.v === pedido.hora)) {
-      pedido.hora = ops.length === 1 || (ops[0] && ops[0].v === 'asap') ? ops[0].v : '';
-    }
-    sel.innerHTML = `<option value="">Escolha o horário</option>${ops.map((o) => `<option value="${o.v}"${o.v === pedido.hora ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}`;
-    sel.disabled = !ops.length;
-    const nota = $('[data-nota-horario]');
-    if (!data) { nota.textContent = 'Sem dias disponíveis nesta loja na próxima semana. Escolha outra loja.'; return; }
-    const ex = expediente(loja, data);
-    const onde = pedido.modo === 'entrega' ? 'A loja' : `A loja ${loja.nome}`;
-    nota.textContent = ex.abre !== null
-      ? `${onde} abre das ${hora(ex.abre)} às ${hora(ex.fecha)} neste dia.`
-      : 'O horário deste dia é confirmado pelo WhatsApp.';
-  }
-
-  function renderPagamentos() {
-    $('[data-pagamentos]').innerHTML = (CFG.pagamentos || []).map((f) => `<label class="chip">
-        <input type="radio" name="pagamento" value="${esc(f)}"${pedido.pagamento === f ? ' checked' : ''}><span>${esc(f)}</span>
-      </label>`).join('');
-    $('[data-troco]').hidden = !(pedido.modo === 'entrega' && /dinheiro/i.test(pedido.pagamento));
-  }
-
-  const indisponiveis = () => {
-    if (!pedido.data) return [];
-    const d = deIso(pedido.data);
-    return itens().filter(({ p }) => !itemDisponivel(p, d)).map(({ p }) => p);
-  };
-
-  function renderAlerta() {
-    const box = $('[data-alerta]');
-    const lista = indisponiveis();
-    box.hidden = !lista.length;
-    if (!lista.length) { box.innerHTML = ''; return; }
-    const d = deIso(pedido.data);
-    const artigo = d.getDay() === 0 || d.getDay() === 6 ? 'no' : 'na';
-    const porDia = lista.some((p) => !saiNoDiaDaSemana(p, d));
-    box.innerHTML = `<p class="alerta__tit">${ico('alerta')}${lista.length === 1 ? 'Um item não sai' : 'Alguns itens não saem'} ${artigo} ${DIAS[d.getDay()]}</p>
-      <ul>${lista.map((p) => `<li><b>${esc(p.nome)}</b>: ${saiNoDiaDaSemana(p, d) ? 'esgotado hoje' : `só ${esc(textoDias(p.dias).toLowerCase())}`}</li>`).join('')}</ul>
-      <p>Escolha outro dia ou tire ${lista.length === 1 ? 'o item' : 'os itens'} do pedido.${porDia ? ` Se ${artigo === 'no' ? 'o' : 'a'} ${DIAS[d.getDay()]} for feriado, pode enviar assim mesmo.` : ''}</p>
-      <button type="button" class="btn-link" data-remover-indisponiveis>Tirar ${lista.length === 1 ? 'esse item' : 'esses itens'} do pedido</button>`;
-  }
-
-  function renderResumo() {
-    const lista = itens();
-    $('[data-resumo]').innerHTML = `<p class="resumo__tit">Resumo do pedido</p>
-      <ul>${lista.map(({ p, q }) => `<li><span>${q}× ${esc(p.nome)}</span><span>${dinheiro(p.cent * q)}</span></li>`).join('')}</ul>
-      <p class="resumo__total"><span>Total dos itens</span><span>${dinheiro(valorTotal())}</span></p>
-      ${pedido.modo === 'entrega' ? '<p class="nota">+ taxa de entrega, confirmada pelo WhatsApp.</p>' : ''}
-      <button type="button" class="btn-link" data-voltar-itens>Alterar itens</button>`;
-  }
-
-  /* validação e envio */
-  const ALVO_ERRO = { data: 'input[name="data"]:not([disabled])', hora: 'select', nome: 'input', endereco: 'input', bairro: 'input' };
-
-  function limparErro(nome) {
-    const campo = $(`[data-campo="${nome}"]`, form);
-    if (!campo) return;
-    campo.classList.remove('com-erro');
-    const msg = $(':scope > .erro', campo);
-    if (msg) msg.remove();
-    $$(ALVO_ERRO[nome], campo).forEach((el) => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
-  }
-
-  function mostrarErros(erros) {
-    ['nome', 'endereco', 'bairro', 'data', 'hora'].forEach(limparErro);
-    Object.entries(erros).forEach(([nome, texto]) => {
-      const campo = $(`[data-campo="${nome}"]`, form);
-      if (!campo) return;
-      campo.classList.add('com-erro');
-      const msg = document.createElement('small');
-      msg.className = 'erro';
-      msg.id = `erro-${nome}`;
-      msg.textContent = texto;
-      campo.appendChild(msg);
-      $$(ALVO_ERRO[nome], campo).forEach((el) => { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', msg.id); });
-    });
-  }
-
-  function coletar() {
-    const f = form.elements;
-    return {
-      modo: pedido.modo,
-      loja: LOJAS[pedido.loja],
-      data: pedido.data ? deIso(pedido.data) : null,
-      hora: f.hora.value,
-      nome: f.nome.value.trim(),
-      endereco: f.endereco.value.trim(),
-      bairro: f.bairro.value.trim(),
-      complemento: f.complemento.value.trim(),
-      pagamento: pedido.pagamento,
-      troco: f.troco.value.replace(/[^\d,.]/g, ''),
-      obs: f.obs.value.trim(),
-    };
-  }
-
-  function validar(d) {
-    const e = {};
-    if (d.modo === 'entrega') {
-      if (!d.endereco) e.endereco = 'Informe a rua e o número.';
-      if (!d.bairro) e.bairro = 'Informe o bairro.';
-    }
-    if (!d.data) e.data = 'Escolha o dia.';
-    else if (!d.hora) e.hora = 'Escolha o horário.';
-    if (!d.nome) e.nome = 'Diga seu nome para a loja saber de quem é o pedido.';
-    return e;
-  }
-
-  function quandoTexto(d) {
-    const agora = new Date();
-    const prefixo = iso(d.data) === iso(agora) ? 'hoje, ' : iso(d.data) === iso(diaZero(agora, 1)) ? 'amanhã, ' : '';
-    const h = d.hora === 'asap' ? 'assim que possível' : d.hora === 'combinar' ? 'horário a combinar' : `às ${hora(Number(d.hora))}`;
-    return `${prefixo}${DIAS[d.data.getDay()]} ${ddmm(d.data)}, ${h}`;
-  }
-
-  function montarMensagem(d) {
-    const L = [];
-    L.push(CFG.mensagemAbertura || 'Olá! Quero fazer um pedido.');
-    L.push('');
-    L.push('*PEDIDO*');
-    itens().forEach(({ p, q }) => {
-      const un = p.unidade && p.unidade !== 'unidade' ? ` (${p.unidade})` : '';
-      L.push(`${q}x ${p.nome}${un} — ${dinheiro(p.cent * q)}`);
-    });
-    L.push(`*Total: ${dinheiro(valorTotal())}*${d.modo === 'entrega' ? ' + entrega' : ''}`);
-    L.push('');
-    L.push(`*Nome:* ${d.nome}`);
-    if (d.modo === 'retirar') {
-      L.push(`*Retirada:* loja ${d.loja.nome} (${d.loja.endereco})`);
-    } else {
-      L.push(`*Entrega:* ${d.endereco} — ${d.bairro}`);
-      if (d.complemento) L.push(`*Complemento:* ${d.complemento}`);
-    }
-    L.push(`*Quando:* ${quandoTexto(d)}`);
-    if (d.modo === 'entrega' && d.pagamento) {
-      L.push(`*Pagamento:* ${d.pagamento}${/dinheiro/i.test(d.pagamento) && d.troco ? ` (troco para R$ ${d.troco})` : ''}`);
-    }
-    if (d.obs) L.push(`*Observações:* ${d.obs}`);
-    const faltam = indisponiveis();
-    const nomes = (lista) => lista.map((p) => p.nome.toLowerCase()).join(', ');
-    const foraDoDia = faltam.filter((p) => !saiNoDiaDaSemana(p, d.data));
-    const esgotados = faltam.filter((p) => saiNoDiaDaSemana(p, d.data));
-    if (foraDoDia.length) L.push(`_Obs.: escolhi um dia em que ${nomes(foraDoDia)} normalmente não sai._`);
-    if (esgotados.length) L.push(`_Obs.: o site mostrava ${nomes(esgotados)} como esgotado neste dia._`);
-    L.push('');
-    L.push('Pode confirmar, por favor?');
-    return L.join('\n');
-  }
-
-  function registrarConversao(cent) {
-    try {
-      const ga = CFG.googleAds;
-      if (typeof window.gtag === 'function' && ga && ga.id && ga.conversao) {
-        window.gtag('event', 'conversion', { send_to: `${ga.id}/${ga.conversao}`, value: cent / 100, currency: 'BRL' });
-      }
-    } catch (e) { /* nunca bloquear o pedido por causa de métrica */ }
-  }
-
-  function enviar(e) {
-    e.preventDefault();
-    if (!qtdTotal()) { irPara('itens'); return; }
-    const d = coletar();
-    const erros = validar(d);
-    mostrarErros(erros);
-    const primeiro = Object.keys(erros)[0];
-    if (primeiro) {
-      const campo = $(`[data-campo="${primeiro}"]`, form);
-      const el = campo && $(ALVO_ERRO[primeiro], campo);
-      if (el) el.focus(); else if (campo) campo.scrollIntoView({ block: 'center' });
-      return;
-    }
-    memoria.gravar(CHAVE_CLIENTE, {
-      modo: d.modo, loja: pedido.loja, pagamento: d.pagamento,
-      nome: d.nome, endereco: d.endereco, bairro: d.bairro, complemento: d.complemento,
-    });
-    const url = linkWhatsApp(montarMensagem(d));
-    ultimoLink = url;
-    $('[data-link-final]').href = url;
-    registrarConversao(valorTotal());
-
-    const toque = window.matchMedia('(pointer: coarse)').matches;
-    if (toque) {
-      irPara('enviado');
-      window.location.href = url; // no celular abre direto o app do WhatsApp
-    } else {
-      const janela = window.open(url, '_blank');
-      if (janela) { try { janela.opener = null; } catch (err) { /* ok */ } }
-      irPara('enviado');
-    }
-  }
-
-  function novoPedido() {
-    carrinho = {};
-    memoria.gravar(CHAVE_CARRINHO, carrinho);
-    pedido.data = null;
-    pedido.hora = '';
-    form.elements.obs.value = '';
-    form.elements.troco.value = '';
-    atualizar();
-    renderQuando();
-    fecharPedido();
-    avisar('Pronto! Pode montar um novo pedido.');
-  }
-
-  function removerIndisponiveis() {
-    indisponiveis().forEach((p) => { delete carrinho[p.id]; });
-    memoria.gravar(CHAVE_CARRINHO, carrinho);
-    atualizar();
-    if (etapa === 'dados') { const dia = $('input[name="data"]:checked', form); if (dia) dia.focus(); }
-  }
-
-  function retirarEm(id) {
-    if (!LOJAS_ENCOMENDA.includes(LOJAS[id])) return;
-    pedido.modo = 'retirar';
-    pedido.loja = id;
-    if (qtdTotal()) { abrirPedido('dados'); return; }
-    $('#cardapio').scrollIntoView({ behavior: 'smooth' });
-    avisar(`Retirada na loja ${LOJAS[id].nome}. Agora escolha os itens.`);
-  }
-
-  /* ------------------------------------------------------------------
      Eventos
      ------------------------------------------------------------------ */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-add],[data-mais],[data-menos],[data-abrir-pedido],[data-fechar],[data-voltar],[data-voltar-itens],[data-continuar],[data-novo-pedido],[data-retirar-em],[data-remover-indisponiveis],[data-ir-cardapio]');
+    const link = e.target.closest('a[href^="#pedido"]');
+    if (link) { e.preventDefault(); navegar(link.getAttribute('href')); return; }
+    const t = e.target.closest('[data-add],[data-mais],[data-menos],[data-voltar],[data-ir-passo],[data-novo-pedido],[data-retirar-em],[data-remover-indisponiveis],[data-pular-conteudo]');
     if (!t) return;
     const ds = t.dataset;
     if ('add' in ds) mudar(ds.add, 1);
     else if ('mais' in ds) mudar(ds.mais, 1);
     else if ('menos' in ds) mudar(ds.menos, -1);
-    else if ('abrirPedido' in ds) abrirPedido('itens');
-    else if ('fechar' in ds) fecharPedido();
-    else if ('voltar' in ds || 'voltarItens' in ds) irPara('itens');
-    else if ('continuar' in ds) { lojaAbertaNoDia(); irPara('dados'); }
+    else if ('voltar' in ds) voltar();
+    else if ('irPasso' in ds) navegar(`#pedido/${ds.irPasso}`);
     else if ('novoPedido' in ds) novoPedido();
     else if ('retirarEm' in ds) retirarEm(ds.retirarEm);
     else if ('removerIndisponiveis' in ds) removerIndisponiveis();
-    else if ('irCardapio' in ds) { fecharPedido(); setTimeout(() => $('#cardapio').scrollIntoView({ behavior: 'smooth' }), 220); }
+    else if ('pularConteudo' in ds) { e.preventDefault(); (emFluxo ? titulo : $('#hero-titulo')).focus(); }
   });
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); avancar(); });
 
   form.addEventListener('change', (e) => {
     const el = e.target;
-    if (el.name === 'modo') { pedido.modo = el.value; renderDados(); }
-    else if (el.name === 'loja') { pedido.loja = el.value; renderDias(); limparErro('data'); }
-    else if (el.name === 'data') { pedido.data = el.value; renderHoras(); renderAlerta(); renderQuando(); limparErro('data'); limparErro('hora'); }
-    else if (el.name === 'hora') { pedido.hora = el.value; limparErro('hora'); }
-    else if (el.name === 'pagamento') { pedido.pagamento = el.value; renderPagamentos(); }
+    if (el.name === 'modo') { pedido.modo = el.value; pedido.hora = ''; guardarPedido(); rerender(el); }
+    else if (el.name === 'data') { pedido.data = el.value; pedido.hora = ''; guardarPedido(); rerender(el); }
+    else if (el.name === 'loja') { pedido.loja = el.value; guardarPedido(); rerender(el); }
+    else if (el.name === 'hora') { pedido.hora = el.value; guardarPedido(); limparErro('hora'); }
+    else if (el.name === 'pagamento') { pedido.pagamento = el.value; guardarPedido(); rerender(el); }
   });
-  form.addEventListener('input', (e) => { if (['nome', 'endereco', 'bairro'].includes(e.target.name)) limparErro(e.target.name); });
-  form.addEventListener('submit', enviar);
-
-  // dia escolhido em cima do cardápio
-  $('[data-quando]').addEventListener('change', (e) => {
-    if (e.target.name === 'dia-cardapio') escolherDia(e.target.value);
+  form.addEventListener('input', (e) => {
+    const n = e.target.name;
+    if (!['nome', 'endereco', 'bairro', 'complemento', 'obs', 'troco'].includes(n)) return;
+    pedido[n] = e.target.value;
+    guardarPedido();
+    limparErro(n);
   });
 
-  /** Ao seguir para a retirada: se a loja salva não abre no dia escolhido, sugere uma que abre. */
-  function lojaAbertaNoDia() {
-    if (pedido.modo !== 'retirar' || !pedido.data) return;
-    const d = deIso(pedido.data);
-    if (opcoesHorario(LOJAS[pedido.loja], d).length) return;
-    const aberta = LOJAS_ENCOMENDA.find((l) => opcoesHorario(l, d).length);
-    if (aberta) pedido.loja = aberta.id;
-  }
+  window.addEventListener('popstate', () => rota());
+  window.addEventListener('hashchange', () => rota());
 
   // carrinho sincronizado entre abas
   window.addEventListener('storage', (e) => {
@@ -973,31 +1100,6 @@
     carrinho = normalizar(memoria.ler(CHAVE_CARRINHO, {}));
     atualizar();
   });
-
-  /* categoria ativa conforme a rolagem */
-  function iniciarCategoriaAtiva() {
-    const trilho = $('[data-categorias]');
-    const links = $$('[data-cat]', trilho);
-    if (!('IntersectionObserver' in window) || !links.length) return;
-    const marcar = (id) => {
-      links.forEach((a) => a.setAttribute('aria-current', String(a.dataset.cat === id)));
-      const ativo = links.find((a) => a.dataset.cat === id);
-      if (ativo && trilho.scrollWidth > trilho.clientWidth) {
-        trilho.scrollTo({ left: ativo.offsetLeft - trilho.offsetLeft - (trilho.clientWidth - ativo.clientWidth) / 2, behavior: 'smooth' });
-      }
-    };
-    const secoes = $$('.categoria');
-    const topoDaPagina = $('.hero');
-    const obs = new IntersectionObserver((entradas) => {
-      entradas.forEach((en) => {
-        if (en.target === topoDaPagina) { if (en.isIntersecting) marcar(null); return; }
-        if (en.isIntersecting) marcar(en.target.id.replace('cat-', ''));
-        else if (en.target === secoes[0] && en.boundingClientRect.top > 0) marcar(null); // voltou para antes do cardápio
-      });
-    }, { rootMargin: '-40% 0px -55% 0px' });
-    secoes.forEach((s) => obs.observe(s));
-    if (topoDaPagina) obs.observe(topoDaPagina);
-  }
 
   /* dados estruturados (Google) gerados a partir do cardápio e das lojas */
   function dadosEstruturados() {
@@ -1044,25 +1146,7 @@
   /* ------------------------------------------------------------------
      Início
      ------------------------------------------------------------------ */
-  /* faixa do hero com os nomes do cardápio rolando */
-  function renderFaixa() {
-    const trilho = $('[data-faixa]');
-    if (!trilho) return;
-    const nomes = CARDAPIO.flatMap((c) => (c.destaque ? [c.titulo] : c.itens.map((p) => p.nome)));
-    if (!nomes.length) return;
-    // metade do trilho precisa ser mais larga que a tela, para o loop não deixar buraco
-    const lista = `<ul class="faixa__lista">${nomes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
-    trilho.innerHTML = lista.repeat(4);
-    trilho.closest('.faixa').hidden = false;
-  }
-
   function iniciar() {
-    renderFaixa();
-    $$('[data-passo="dados"], [data-etapa="dados"]').forEach((el) => {
-      if (el.dataset.passo) el.textContent = TITULOS.dados; else el.setAttribute('aria-label', TITULOS.dados);
-    });
-    renderCardapio();
-    renderQuando();
     renderLojas();
 
     const contato = linkWhatsApp(CFG.mensagemContato || '');
@@ -1070,12 +1154,9 @@
     $$('[data-anos]').forEach((el) => { el.textContent = new Date().getFullYear() - 1971; });
     $$('[data-ano]').forEach((el) => { el.textContent = new Date().getFullYear(); });
     if (CFG.cnpj) $$('[data-cnpj]').forEach((el) => { el.textContent = ` · CNPJ ${CFG.cnpj}`; });
-    const maioneses = (CARDAPIO.find((c) => c.destaque) || CARDAPIO[0]).itens.map((p) => centavos(p.preco));
-    $$('[data-preco-min]').forEach((el) => { el.textContent = dinheiro(Math.min(...maioneses)); });
-    $('[data-link-final]').href = ultimoLink;
 
     atualizarResumo();
-    iniciarCategoriaAtiva();
+    observarCtaDoHero();
     dadosEstruturados();
 
     const topo = $('[data-topo]');
@@ -1083,7 +1164,7 @@
     window.addEventListener('scroll', sombra, { passive: true });
     sombra();
 
-    if (location.hash === '#pedido' && qtdTotal()) abrirPedido('itens');
+    rota();
   }
 
   iniciar();

@@ -12,10 +12,11 @@ da ePadoca), mas a loja pediu para **não divulgar** no site: `entrega.ativa` es
 
 ```
 index.html            página
+404.html              página de "não encontrada" (endereço que não existe)
 css/estilo.css        visual (paleta da marca: carvão, vinho #7e171a, amarelo #ffb400)
 js/config.js          WhatsApp, lojas, horários, entrega, pagamentos, datas especiais
 js/cardapio.js        produtos, preços, dias de venda e fotos
-js/app.js             lógica (carrinho, regras de dia/horário, mensagem do WhatsApp)
+js/app.js             lógica (fluxo em etapas, carrinho, regras de dia/horário, mensagem do WhatsApp)
 img/                  logo, foto de destaque, imagem de compartilhamento
 img/produtos/         fotos dos produtos (WebP, proporção 3:2)
 ```
@@ -42,12 +43,27 @@ nesta pasta.
 Horário `null` significa "a loja abre, mas o horário não foi informado". Nesse caso,
 o site mostra "consulte" e o cliente escolhe "Combinar o horário pelo WhatsApp".
 
-O cardápio é automático: acima dele o cliente escolhe o dia do pedido (já vem
-marcado o próximo dia em que alguma loja atende) e só aparecem os itens que saem
-nesse dia. Feriados só entram com cardápio completo se estiverem em
-`datasEspeciais`. A faixa do topo, os avisos no pedido e os dados estruturados
-para o Google também saem desses dois arquivos. Não é preciso editar texto em
-outro lugar.
+## Fluxo do pedido
+
+O site é um fluxo, uma etapa por tela, com barra fixa embaixo (total + botão):
+
+1. **Início** (hero, lojas, história): botão **Monte seu pedido**.
+2. **Retirada:** dia, loja e horário. Já vem marcado o próximo dia em que alguma
+   loja atende; loja fechada no dia aparece desativada.
+3. **Uma etapa por categoria** do `js/cardapio.js` (Maionese, Assados,
+   Acompanhamentos…), só com os itens que saem no dia escolhido. Categoria sem
+   item no dia não vira etapa. Sem item escolhido, o botão vira "Pular".
+4. **Confira e envie:** itens, retirada, nome e observações → abre o WhatsApp.
+5. **Enviado:** resumo e "Fazer um novo pedido".
+
+Cada etapa tem endereço próprio (`#pedido/retirada`, `#pedido/maionese`,
+`#pedido/enviar`…), então o voltar do celular volta uma etapa. `#pedido` sozinho
+continua de onde a pessoa parou. Categoria nova no `js/cardapio.js` vira etapa
+sozinha, na ordem do arquivo.
+
+Feriados só entram com cardápio completo se estiverem em `datasEspeciais`. Os
+avisos no pedido e os dados estruturados para o Google também saem desses dois
+arquivos. Não é preciso editar texto em outro lugar.
 
 ## Deploy automático (Vercel)
 
@@ -78,7 +94,12 @@ O domínio atual está na Hostinger (servidor `hcdn`, DNS `dns-parking.com`).
 2. Envie o conteúdo desta pasta para o `public_html` (Gerenciador de Arquivos ou FTP),
    menos a pasta `proposta/`. O `index.html` novo substitui o antigo. As imagens
    antigas em `img/` podem ser apagadas depois.
-3. Teste no celular: monte um pedido e confira a mensagem que chega no WhatsApp.
+3. Página 404: no `.htaccess` do `public_html`, acrescente a linha
+   `ErrorDocument 404 /404.html` (sem apagar o que já existe no arquivo).
+   Links antigos do Google ou de anúncios que não existem mais caem nela.
+   Na Vercel não precisa: ela usa o `404.html` sozinha.
+4. Teste no celular: monte um pedido e confira a mensagem que chega no WhatsApp.
+   Abra também um endereço inventado (ex.: `/teste`) para ver a página 404.
 
 ## Google Ads
 

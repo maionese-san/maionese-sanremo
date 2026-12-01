@@ -6,7 +6,7 @@
   <title>Maionese San Remo · Assados e acompanhamentos em Curitiba desde 1971</title>
   <meta name="description" content="A maionese artesanal que Curitiba chama de a melhor do mundo, além de frango, costela, cupim e acompanhamentos. Monte seu pedido e envie pelo WhatsApp. Lojas no Seminário, Mercês e Juvevê.">
   <link rel="canonical" href="https://www.maionesesanremo.com.br/">
-  <meta name="theme-color" content="#0f0d0c">
+  <meta name="theme-color" content="#141310">
 
   <meta property="og:locale" content="pt_BR">
   <meta property="og:type" content="website">
@@ -24,7 +24,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;600;700;800;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Oswald:wght@500;700&display=swap">
   <link rel="preload" as="image" href="img/maionese-destaque.webp" type="image/webp">
   <link rel="stylesheet" href="css/estilo.css">
 
@@ -58,7 +58,7 @@
       <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5v.01"/></g></symbol>
   </svg>
 
-  <a class="pular" href="#cardapio">Pular para o cardápio</a>
+  <a class="pular" href="#conteudo" data-pular-conteudo>Pular para o conteúdo</a>
 
   <header class="topo" data-topo>
     <div class="topo__in">
@@ -66,7 +66,6 @@
         <img src="img/logo.webp" alt="Maionese San Remo — assados e acompanhamentos" width="757" height="418">
       </a>
       <nav class="topo__nav" aria-label="Principal">
-        <a href="#cardapio">Cardápio</a>
         <a href="#lojas">Lojas e horários</a>
         <a href="#historia">Nossa história</a>
       </nav>
@@ -76,101 +75,98 @@
           <span class="topo__wpp-txt">(41) 3369-6969</span>
           <span class="visualmente-oculto">WhatsApp</span>
         </a>
-        <button class="topo__sacola" type="button" data-abrir-pedido aria-label="Ver pedido">
+        <a class="topo__sacola" href="#pedido" data-sacola aria-label="Fazer pedido">
           <svg class="ico" aria-hidden="true"><use href="#i-sacola"/></svg>
           <span>Pedido</span>
           <span class="selo-qtd" data-qtd hidden>0</span>
-        </button>
+        </a>
       </div>
     </div>
   </header>
 
-  <main id="inicio">
-    <section class="hero">
-      <div class="hero__in">
-        <div class="hero__texto">
-          <p class="hero__sobre"><span class="hero__estrelas" aria-hidden="true">★★★★★</span>Casa de assados · Curitiba</p>
-          <h1>A maionese que Curitiba chama de <em>a melhor do mundo</em></h1>
-          <p class="hero__sub">Assados e acompanhamentos artesanais, feitos à mão. Monte seu pedido, escolha a loja e o horário e envie tudo pronto pelo WhatsApp. Depois é só chegar e retirar.</p>
-          <div class="hero__ctas">
-            <a class="btn btn--amarelo btn--grande" href="#cardapio">Montar meu pedido <svg class="ico" aria-hidden="true"><use href="#i-seta"/></svg></a>
-            <a class="btn btn--contorno btn--grande" href="#lojas">Lojas e horários</a>
+  <main id="conteudo">
+    <!-- Início: hero, lojas e história. "Monte seu pedido" abre o fluxo em etapas. -->
+    <div id="inicio" data-inicio>
+      <section class="hero" aria-labelledby="hero-titulo">
+        <div class="hero__in">
+          <div class="hero__texto">
+            <p class="hero__sobre">Curitiba · Desde 1971</p>
+            <h1 id="hero-titulo" tabindex="-1">O sabor <span>que virou</span> <em>tradição.</em></h1>
+            <p class="hero__sub">Maionese artesanal, assados e acompanhamentos que fazem parte da mesa dos curitibanos.</p>
+            <div class="hero__ctas">
+              <a class="btn btn--amarelo hero__cta" href="#pedido">
+                <span data-cta-texto>Monte seu pedido</span>
+                <span class="hero__cta-seta" aria-hidden="true"><svg class="ico"><use href="#i-seta"/></svg></span>
+              </a>
+              <p class="hero__cta-nota"><svg class="ico" aria-hidden="true"><use href="#i-relogio"/></svg><span data-cta-nota>Leva 2 minutos. Você envia pelo WhatsApp.</span></p>
+              <a class="hero__link" href="#lojas">Conheça nossas lojas</a>
+              <noscript>
+                <p class="hero__noscript">Para montar o pedido pelo site, ative o JavaScript do navegador. Ou peça direto pelo WhatsApp: <a href="https://wa.me/554133696969">(41) 3369-6969</a>.</p>
+              </noscript>
+            </div>
+            <ul class="hero__fatos">
+              <li><b>3 lojas</b> em Curitiba</li>
+              <li><b>Feita à mão</b> receita da casa</li>
+              <li><b>Retirada</b> na loja, sem taxa</li>
+            </ul>
           </div>
-          <ul class="hero__fatos">
-            <li><b><span data-anos>55</span> anos</b> de tradição</li>
-            <li><b>3 lojas</b> em Curitiba</li>
-            <li><b>Retirada</b> rápida na loja</li>
-          </ul>
+          <figure class="hero__foto">
+            <img src="img/maionese-destaque.webp" alt="Pote de maionese San Remo com salsinha, batatas e tomate sobre mesa de madeira" width="800" height="562" fetchpriority="high">
+          </figure>
         </div>
-        <figure class="hero__foto">
-          <img src="img/maionese-destaque.webp" alt="Pote de maionese San Remo com salsinha e o selo “A melhor maionese do Brasil”" width="800" height="562" fetchpriority="high">
-          <svg class="hero__selo" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-            <defs><path id="selo-volta" d="M100 100m-74 0a74 74 0 1 1 148 0a74 74 0 1 1-148 0"/></defs>
-            <circle cx="100" cy="100" r="98" class="hero__selo-fundo"/>
-            <circle cx="100" cy="100" r="53" class="hero__selo-aro"/>
-            <g class="hero__selo-giro">
-              <text class="hero__selo-volta"><textPath href="#selo-volta">Feita à mão ★ Receita caseira ★ Curitiba ★</textPath></text>
-            </g>
-            <text x="100" y="86" class="hero__selo-rot">desde</text>
-            <text x="100" y="125" class="hero__selo-num">1971</text>
-          </svg>
-          <figcaption class="faixa-preco">Maionese a partir de <strong data-preco-min>R$ 25,00</strong></figcaption>
-        </figure>
-      </div>
-      <div class="faixa" aria-hidden="true" hidden>
-        <div class="faixa__trilho" data-faixa></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="passos" aria-labelledby="passos-titulo">
-      <h2 id="passos-titulo" class="visualmente-oculto">Como pedir</h2>
-      <ol class="passos__lista">
-        <li><span class="passos__num" aria-hidden="true">1</span><div><strong>Escolha</strong><p>Adicione maionese, assados e acompanhamentos ao pedido.</p></div></li>
-        <li><span class="passos__num" aria-hidden="true">2</span><div><strong>Reserve</strong><p>Escolha a loja, o dia e o horário. O pedido fica reservado: é só chegar e retirar.</p></div></li>
-        <li><span class="passos__num" aria-hidden="true">3</span><div><strong>Envie</strong><p>O pedido chega prontinho no nosso WhatsApp. É só tocar em enviar.</p></div></li>
-      </ol>
-    </section>
+      <section id="lojas" class="lojas" aria-labelledby="lojas-titulo">
+        <h2 id="lojas-titulo" class="titulo-secao">Lojas e horários</h2>
+        <p class="lojas__intro">Vendemos para consumo em casa: não servimos no local. Encomendas para retirar no Seminário e no Juvevê, pelo site ou pelo WhatsApp <a data-link-contato href="https://wa.me/554133696969" target="_blank" rel="noopener">(41) 3369-6969</a>.</p>
+        <div class="lojas__grade" data-lojas></div>
+      </section>
 
-    <nav class="categorias" aria-label="Categorias do cardápio">
-      <div class="categorias__in" data-categorias></div>
-    </nav>
-
-    <section id="cardapio" class="cardapio" aria-labelledby="cardapio-titulo">
-      <div class="cardapio__topo">
-        <h2 id="cardapio-titulo" class="titulo-secao">Cardápio</h2>
-        <p class="cardapio__intro">Preço por pote, porção ou unidade. Pesos aproximados.</p>
-      </div>
-      <div class="quando" data-quando></div>
-      <div data-cardapio></div>
-      <noscript>
-        <p class="aviso-noscript">Para montar o pedido pelo site, ative o JavaScript do navegador. Ou peça direto pelo WhatsApp: <a href="https://wa.me/554133696969">(41) 3369-6969</a>.</p>
-      </noscript>
-    </section>
-
-    <section id="lojas" class="lojas" aria-labelledby="lojas-titulo">
-      <h2 id="lojas-titulo" class="titulo-secao">Lojas e horários</h2>
-      <p class="lojas__intro">Vendemos para consumo em casa: não servimos no local. Encomendas para retirar no Seminário e no Juvevê, pelo site ou pelo WhatsApp <a data-link-contato href="https://wa.me/554133696969" target="_blank" rel="noopener">(41) 3369-6969</a>.</p>
-      <div class="lojas__grade" data-lojas></div>
-    </section>
-
-    <section id="historia" class="historia" aria-labelledby="historia-titulo">
-      <div class="historia__in">
-        <div class="historia__texto">
-          <p class="sobretitulo">Nossa história</p>
-          <h2 id="historia-titulo" class="titulo-secao">Há <span data-anos>55</span> anos, do jeito de sempre</h2>
-          <p>A San Remo nasceu em 1971 no Seminário, como açougue e casa de assados. A maionese entrou no cardápio no fim dos anos 70, e a receita que Curitiba conhece é a mesma desde o fim dos anos 80: caseira, feita à mão, sem gosto de ovo e sem gosto de óleo.</p>
-          <p>O apelido de “melhor maionese do mundo” não saiu de propaganda: veio dos próprios clientes. Hoje, com a segunda geração da família à frente, são três lojas em Curitiba e o mesmo cuidado de sempre em cada pote.</p>
+      <section id="historia" class="historia" aria-labelledby="historia-titulo">
+        <div class="historia__in">
+          <div class="historia__texto">
+            <p class="sobretitulo">Nossa história</p>
+            <h2 id="historia-titulo" class="titulo-secao">Há <span data-anos>55</span> anos, do jeito de sempre</h2>
+            <p>A San Remo nasceu em 1971 no Seminário, como açougue e casa de assados. A maionese entrou no cardápio no fim dos anos 70, e a receita que Curitiba conhece é a mesma desde o fim dos anos 80: caseira, feita à mão, sem gosto de ovo e sem gosto de óleo.</p>
+            <p>O apelido de “melhor maionese do mundo” não saiu de propaganda: veio dos próprios clientes. Hoje, com a segunda geração da família à frente, são três lojas em Curitiba e o mesmo cuidado de sempre em cada pote.</p>
+          </div>
+          <dl class="historia__numeros">
+            <div><dt>1971</dt><dd>fundada no Seminário</dd></div>
+            <div><dt>3 lojas</dt><dd>Seminário, Mercês e Juvevê</dd></div>
+            <div><dt>8 a 10</dt><dd>toneladas de maionese por mês</dd></div>
+          </dl>
         </div>
-        <dl class="historia__numeros">
-          <div><dt>1971</dt><dd>fundada no Seminário</dd></div>
-          <div><dt>3 lojas</dt><dd>Seminário, Mercês e Juvevê</dd></div>
-          <div><dt>8 a 10</dt><dd>toneladas de maionese por mês</dd></div>
-        </dl>
+      </section>
+    </div>
+
+    <!-- Pedido em etapas: retirada → uma etapa por categoria → conferir e enviar → enviado.
+         O conteúdo de cada etapa é montado pelo js/app.js. -->
+    <section class="fluxo" data-fluxo hidden aria-labelledby="fluxo-titulo">
+      <div class="fluxo__cab" data-fluxo-cab>
+        <div class="fluxo__in">
+          <button type="button" class="fluxo__voltar" data-voltar><svg class="ico" aria-hidden="true"><use href="#i-voltar"/></svg>Voltar</button>
+          <ol class="trilha" data-trilha aria-label="Etapas do pedido"></ol>
+        </div>
+      </div>
+
+      <form class="fluxo__in fluxo__corpo" id="form-fluxo" data-fluxo-form novalidate>
+        <div class="fluxo__check" data-fluxo-check hidden><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></div>
+        <p class="fluxo__passo" data-fluxo-passo></p>
+        <h1 class="fluxo__titulo" id="fluxo-titulo" tabindex="-1" data-fluxo-titulo></h1>
+        <p class="fluxo__desc" data-fluxo-desc></p>
+        <div class="fluxo__conteudo" data-fluxo-conteudo></div>
+      </form>
+
+      <div class="fluxo__barra" data-fluxo-barra>
+        <div class="fluxo__in">
+          <p class="fluxo__total" data-pulsa><span data-qtd-texto>Nenhum item ainda</span><strong data-total>R$ 0,00</strong></p>
+          <button type="submit" form="form-fluxo" class="btn btn--vinho btn--grande" data-avancar>Continuar</button>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="rodape">
+  <footer class="rodape" data-rodape>
     <div class="rodape__in">
       <div class="rodape__marca">
         <img src="img/logo.webp" alt="Maionese San Remo" width="757" height="418" loading="lazy">
@@ -191,118 +187,15 @@
     <p class="rodape__base">© <span data-ano>2026</span> Maionese San Remo<span data-cnpj></span></p>
   </footer>
 
-  <!-- Barra do pedido (aparece quando há itens) -->
-  <div class="barra" data-barra hidden>
-    <button type="button" class="barra__btn" data-abrir-pedido>
-      <span class="barra__qtd"><svg class="ico" aria-hidden="true"><use href="#i-sacola"/></svg><b data-barra-qtd>0</b></span>
-      <span class="barra__txt">Ver pedido</span>
-      <span class="barra__total" data-barra-total>R$ 0,00</span>
-    </button>
+  <!-- Botão de pedido fixo no rodapé: aparece quando o botão do hero sai da tela -->
+  <div class="barra" data-barra>
+    <a class="barra__btn" href="#pedido" data-barra-link>
+      <span class="barra__qtd" aria-hidden="true"><svg class="ico"><use href="#i-sacola"/></svg><b data-barra-qtd>0</b></span>
+      <span class="barra__txt" data-barra-txt>Monte seu pedido</span>
+      <span class="barra__total" data-total aria-hidden="true">R$ 0,00</span>
+      <span class="barra__seta" aria-hidden="true"><svg class="ico"><use href="#i-seta"/></svg></span>
+    </a>
   </div>
-
-  <!-- Pedido: itens → retirada/entrega → envio -->
-  <dialog class="pedido" data-pedido aria-labelledby="pedido-titulo">
-    <div class="pedido__caixa">
-      <header class="pedido__topo">
-        <button type="button" class="icone-btn" data-voltar aria-label="Voltar para os itens" hidden><svg class="ico" aria-hidden="true"><use href="#i-voltar"/></svg></button>
-        <div class="pedido__cab">
-          <h2 id="pedido-titulo" tabindex="-1" data-pedido-titulo>Seu pedido</h2>
-          <ol class="progresso" aria-label="Etapas do pedido">
-            <li data-passo="itens">Itens</li>
-            <li data-passo="dados">Retirada</li>
-            <li data-passo="enviado">Envio</li>
-          </ol>
-        </div>
-        <button type="button" class="icone-btn" data-fechar aria-label="Fechar"><svg class="ico" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-      </header>
-
-      <div class="pedido__corpo" data-corpo>
-        <section data-etapa="itens" aria-label="Itens do pedido">
-          <ul class="itens" data-itens></ul>
-          <div class="vazio" data-vazio hidden>
-            <div class="vazio__icone"><svg class="ico" aria-hidden="true"><use href="#i-sacola"/></svg></div>
-            <p class="vazio__titulo">Seu pedido está vazio</p>
-            <p>Que tal começar pela maionese mais famosa de Curitiba?</p>
-            <button type="button" class="btn btn--vinho" data-ir-cardapio>Ver o cardápio</button>
-          </div>
-          <div class="sugestoes" data-sugestoes></div>
-        </section>
-
-        <section data-etapa="dados" hidden aria-label="Retirada">
-          <form id="form-pedido" novalidate>
-            <fieldset class="grupo" data-modos>
-              <legend>Como você quer receber?</legend>
-              <div class="modos">
-                <label class="opcao">
-                  <input type="radio" name="modo" value="retirar">
-                  <span><svg class="ico" aria-hidden="true"><use href="#i-loja"/></svg><b>Retirar na loja</b><small>Sem taxa</small></span>
-                </label>
-                <label class="opcao">
-                  <input type="radio" name="modo" value="entrega">
-                  <span><svg class="ico" aria-hidden="true"><use href="#i-moto"/></svg><b>Entrega</b><small>Taxa a combinar</small></span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="grupo" data-bloco="retirar">
-              <legend>Em qual loja?</legend>
-              <div class="lista-lojas" data-lista-lojas></div>
-              <p class="nota" data-nota-balcao hidden></p>
-            </fieldset>
-
-            <fieldset class="grupo" data-bloco="entrega" hidden>
-              <legend>Endereço de entrega</legend>
-              <label class="campo" data-campo="endereco"><span>Rua e número</span><input name="endereco" autocomplete="address-line1" placeholder="Ex.: Rua Brigadeiro Franco, 1500"></label>
-              <label class="campo" data-campo="bairro"><span>Bairro</span><input name="bairro" autocomplete="address-level3"></label>
-              <label class="campo"><span>Complemento ou referência <i>(opcional)</i></span><input name="complemento" autocomplete="address-line2" placeholder="Ex.: ap. 32, bloco B"></label>
-              <p class="nota" data-aviso-entrega></p>
-            </fieldset>
-
-            <fieldset class="grupo" data-campo="data">
-              <legend>Para quando?</legend>
-              <div class="dias" data-dias></div>
-              <label class="campo" data-campo="hora"><span>Horário</span><select name="hora" data-hora></select></label>
-              <p class="nota" data-nota-horario></p>
-            </fieldset>
-
-            <div class="alerta" data-alerta role="status" hidden></div>
-
-            <fieldset class="grupo">
-              <legend>Seus dados</legend>
-              <label class="campo" data-campo="nome"><span>Seu nome</span><input name="nome" autocomplete="name" placeholder="Para a loja saber de quem é o pedido"></label>
-            </fieldset>
-
-            <fieldset class="grupo" data-bloco="entrega" hidden>
-              <legend>Pagamento na entrega</legend>
-              <div class="chips" data-pagamentos></div>
-              <label class="campo" data-troco hidden><span>Troco para quanto? <i>(opcional)</i></span><input name="troco" inputmode="decimal" placeholder="Ex.: 100"></label>
-            </fieldset>
-
-            <label class="campo"><span>Observações <i>(opcional)</i></span><textarea name="obs" rows="2" placeholder="Ex.: frango bem assado, separar em duas sacolas…"></textarea></label>
-
-            <div class="resumo" data-resumo></div>
-          </form>
-        </section>
-
-        <section data-etapa="enviado" hidden aria-label="Pedido enviado">
-          <div class="enviado">
-            <div class="enviado__icone"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></div>
-            <p class="enviado__titulo">Seu pedido está pronto no WhatsApp!</p>
-            <p>Agora é só tocar em <b>enviar</b> na conversa. A loja confirma o pedido e o horário por lá.</p>
-            <a class="btn btn--wpp btn--bloco" data-link-final href="https://wa.me/554133696969" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wpp"/></svg>Abrir o WhatsApp de novo</a>
-            <button type="button" class="btn btn--leve btn--bloco" data-novo-pedido>Fazer um novo pedido</button>
-            <p class="nota">Seu pedido fica salvo neste aparelho até você começar um novo.</p>
-          </div>
-        </section>
-      </div>
-
-      <footer class="pedido__rodape" data-rodape-pedido>
-        <div class="pedido__total"><span>Total dos itens</span><strong data-total>R$ 0,00</strong></div>
-        <button type="button" class="btn btn--vinho btn--bloco btn--grande" data-continuar>Continuar <svg class="ico" aria-hidden="true"><use href="#i-seta"/></svg></button>
-        <button type="submit" form="form-pedido" class="btn btn--wpp btn--bloco btn--grande" data-enviar hidden><svg class="ico" aria-hidden="true"><use href="#i-wpp"/></svg>Enviar pedido pelo WhatsApp</button>
-      </footer>
-    </div>
-  </dialog>
 
   <div class="toast" data-toast role="status" aria-live="polite"></div>
 
