@@ -341,11 +341,13 @@
   function cabecalho(p) {
     if (p === 'retirada') {
       if (ENTREGA_ATIVA) return { titulo: 'Como e quando receber?', desc: 'Escolha se retira na loja ou recebe em casa, e para quando.' };
-      return { titulo: 'Quando e onde retirar?', desc: 'Escolha o dia, a loja e o horário. O pedido fica reservado: é só chegar e retirar.' };
+      return { titulo: 'Para quando?', desc: '' }; // título da tela = a pergunta do dia (legend fica só para leitor de tela)
     }
     if (p === 'enviar') return { titulo: 'Confira e envie', desc: 'O pedido vai pronto para o WhatsApp da loja. Lá é só tocar em enviar.' };
     if (p === 'enviado') return { titulo: 'Pedido pronto no WhatsApp!', desc: 'Agora é só tocar em enviar na conversa. A loja confirma o pedido e o horário por lá.' };
     const c = categoria(p);
+    // destaque (maionese): sem título nem texto, para a foto e os preços aparecerem sem rolar; o h1 fica para leitor de tela
+    if (c.destaque) return { titulo: c.titulo, desc: '', oculto: true };
     return { titulo: c.titulo, desc: c.descricao || '' };
   }
 
@@ -447,7 +449,7 @@
       h.push(`<div class="alerta"><p class="alerta__tit">${ico('alerta')}Sem horários para encomenda nos próximos dias</p>
         <p>Fale com a gente pelo WhatsApp para combinar o pedido.</p></div>`);
     }
-    h.push(`<fieldset class="grupo" data-campo="data"><legend>Para quando?</legend>
+    h.push(`<fieldset class="grupo" data-campo="data"><legend${ENTREGA_ATIVA ? '' : ' class="visualmente-oculto"'}>Para quando?</legend>
         <div class="dias">${dias.map((x) => `<label class="dia">
           <input type="radio" name="data" value="${iso(x.d)}"${x.ok ? '' : ' disabled'}${iso(x.d) === pedido.data ? ' checked' : ''}>
           <span><b>${esc(x.rotulo)}</b><small>${x.ok ? esc(x.sub) : 'fechado'}</small></span>
@@ -656,6 +658,8 @@
     sobre.textContent = i === lista.length - 1 ? 'Último passo' : `Passo ${i + 1} de ${lista.length}${cat && cat.sobretitulo ? ` · ${cat.sobretitulo}` : ''}`;
     $('[data-fluxo-check]').hidden = !enviado;
     titulo.textContent = cab.titulo;
+    titulo.classList.toggle('visualmente-oculto', !!cab.oculto);
+    fluxo.classList.toggle('fluxo--sem-titulo', !!cab.oculto);
     const desc = $('[data-fluxo-desc]');
     desc.textContent = cab.desc;
     desc.hidden = !cab.desc;

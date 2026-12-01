@@ -548,6 +548,8 @@ html:has(body.em-fluxo) { scroll-padding-top: calc(var(--topo-h) + 76px); scroll
 .fluxo__titulo:focus { outline: none; }
 .fluxo__desc { margin-top: 10px; max-width: 40em; color: var(--texto-suave); }
 .fluxo__conteudo { margin-top: 24px; }
+/* etapa sem título visível (destaque da maionese): conteúdo sobe para a foto e os preços aparecerem sem rolar */
+.fluxo--sem-titulo .fluxo__conteudo { margin-top: 14px; }
 /* etapas de formulário ficam numa coluna mais estreita (leitura e toque) */
 .fluxo--estreito .fluxo__conteudo { max-width: 640px; }
 
