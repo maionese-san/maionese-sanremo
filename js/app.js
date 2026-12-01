@@ -176,14 +176,19 @@
   const LOJAS_BALCAO = CFG.lojas.filter((l) => l.encomenda === false);
   const ENTREGA_ATIVA = !!(CFG.entrega && CFG.entrega.ativa);
 
-  const especial = (data) => (CFG.datasEspeciais || {})[iso(data)];
+  /** Data especial do config: 'feriado' | 'fechado' | { tipo, nome, horario }. */
+  const dataEspecial = (data) => {
+    const e = (CFG.datasEspeciais || {})[iso(data)];
+    return e && typeof e === 'object' ? e : e ? { tipo: e } : null;
+  };
+  const especial = (data) => (dataEspecial(data) || {}).tipo;
 
   /** Expediente de uma loja num dia: { aberta, abre, fecha } (minutos; null = não informado). */
   function expediente(loja, data) {
     const esp = especial(data);
     if (esp === 'fechado') return { aberta: false };
     let h = temDia(loja.horarios, data.getDay()) ? loja.horarios[data.getDay()] : undefined;
-    if (esp === 'feriado') h = CFG.horarioFeriado || null;
+    if (esp === 'feriado') h = dataEspecial(data).horario || CFG.horarioFeriado || null;
     if (h === undefined) return { aberta: false };
     return { aberta: true, abre: h ? minutos(h[0]) : null, fecha: h ? minutos(h[1]) : null };
   }
@@ -261,7 +266,7 @@
       return ops;
     }
     const passo = 30;
-    const folga = CFG.antecedenciaMinutos || 30;
+    const folga = CFG.antecedenciaMinutos ?? 30;
     const agoraMin = agora.getHours() * 60 + agora.getMinutes();
     let inicio = ex.abre;
     if (hoje) {
@@ -353,6 +358,10 @@
 
   /* --- cardápio (etapas de categoria) --- */
   const porUnidade = (u) => (u ? `por ${u}` : '');
+  /** Produto sem foto (ainda) mostra o logo no lugar. */
+  const LOGO = 'img/logo.webp';
+  const fotoDe = (p) => p.foto || LOGO;
+  const semFoto = (p) => (p.foto ? '' : ' sem-foto');
 
   /** Controle de quantidade. No cardápio, item esgotado no dia do pedido mostra o selo em vez de "Adicionar". */
   function htmlControle(id, noCardapio = false) {
@@ -373,7 +382,7 @@
   function htmlDestaque(cat, lista) {
     const d = diaPedido();
     return `<div class="destaque no-escuro">
-        <div class="destaque__foto"><img src="${esc(cat.foto)}" alt="" width="528" height="396"></div>
+        <div class="destaque__foto"><img src="${esc(cat.foto)}" alt="" width="800" height="533"></div>
         <div class="destaque__info">
           <ul class="tamanhos" aria-label="Tamanhos">
             ${lista.map((p) => `<li class="tamanho${d && esgotadoNoDia(p, d) ? ' esgotado' : ''}">
@@ -388,7 +397,7 @@
   function htmlProduto(p) {
     const d = diaPedido();
     return `<article class="produto${d && esgotadoNoDia(p, d) ? ' esgotado' : ''}" id="p-${p.id}">
-        <div class="produto__foto"><img src="${esc(p.foto)}" alt="${esc(p.nome)}" width="675" height="450" loading="lazy"></div>
+        <div class="produto__foto${semFoto(p)}"><img src="${esc(fotoDe(p))}" alt="${p.foto ? esc(p.nome) : ''}" width="675" height="450" loading="lazy"></div>
         <div class="produto__info">
           <h2 class="produto__nome">${esc(p.nome)}</h2>
           <p class="produto__detalhe">${esc(p.detalhe)}</p>
@@ -409,7 +418,7 @@
   function notaDia(dias, dia) {
     if (!dia) return '';
     const linhas = [];
-    if (especial(dia.d) === 'feriado') linhas.push('Feriado: cardápio completo.');
+    if (especial(dia.d) === 'feriado') linhas.push(`${dataEspecial(dia.d).nome || 'Feriado'}: cardápio completo.`);
     const total = Object.keys(PRODUTOS).length;
     const sai = (d) => Object.values(PRODUTOS).filter((p) => saiNoDiaDaSemana(p, d)).length;
     if (sai(dia.d) < total) {
@@ -508,7 +517,7 @@
     return itens().map(({ p, q }) => {
       const fora = d && !itemDisponivel(p, d);
       return `<li class="item" data-item="${p.id}">
-          <img src="${esc(p.foto)}" alt="" width="56" height="56" loading="lazy">
+          <img class="${semFoto(p).trim()}" src="${esc(fotoDe(p))}" alt="" width="56" height="56" loading="lazy">
           <div class="item__info">
             <span class="item__nome">${esc(p.nome)}</span>
             <span class="item__preco">${dinheiro(p.cent)} ${esc(porUnidade(p.unidade))}</span>
@@ -530,7 +539,7 @@
     return `<div class="sugestoes"><p class="sugestoes__titulo">Combina com o seu pedido</p>
       <ul class="sugestoes__lista">${lista.map((id) => {
         const p = PRODUTOS[id];
-        return `<li class="sugestao"><img src="${esc(p.foto)}" alt="" width="44" height="44" loading="lazy">
+        return `<li class="sugestao"><img class="${semFoto(p).trim()}" src="${esc(fotoDe(p))}" alt="" width="44" height="44" loading="lazy">
           <span><b>${esc(p.nome)}</b><small>${dinheiro(p.cent)}</small></span>
           <button type="button" class="btn-add" data-add="${id}">${ico('mais')}<span>Adicionar</span><span class="visualmente-oculto"> ${esc(p.nome)}</span></button></li>`;
       }).join('')}</ul></div>`;
@@ -570,7 +579,7 @@
         <div class="cartao__topo"><h2 id="t-itens">Itens</h2><button type="button" class="btn-link" data-ir-passo="${primeira}">Adicionar mais</button></div>
         <ul class="itens" data-itens>${htmlItens()}</ul>
         <p class="cartao__total"><span>Total dos itens</span><strong data-total>${dinheiro(valorTotal())}</strong></p>
-        ${entrega ? '<p class="nota">+ taxa de entrega, confirmada pelo WhatsApp.</p>' : ''}
+        <p class="nota">${entrega ? '+ taxa de entrega, confirmada pelo WhatsApp.' : 'Você paga na loja, na hora de retirar.'}</p>
       </section>
       <div data-alerta-box>${htmlAlerta()}</div>
       <div data-sugestoes>${htmlSugestoes()}</div>
@@ -1106,7 +1115,30 @@
     return null;
   }
 
+  /** Horários de feriado e fim de ano das próximas semanas, acima das lojas. */
+  function renderDatasEspeciais() {
+    const box = $('[data-datas-especiais]');
+    if (!box) return;
+    const hoje = diaZero(new Date());
+    const ate = diaZero(hoje, 40);
+    const datas = Object.keys(CFG.datasEspeciais || {}).map(deIso)
+      .filter((d) => d >= hoje && d <= ate).sort((a, b) => a - b);
+    box.hidden = !datas.length;
+    if (!datas.length) { box.innerHTML = ''; return; }
+    const linhas = datas.map((d) => {
+      const e = dataEspecial(d);
+      const h = e.tipo === 'feriado' ? e.horario || CFG.horarioFeriado : null;
+      const txt = e.tipo === 'fechado' ? 'Fechado' : h ? `${hora(minutos(h[0]))} às ${hora(minutos(h[1]))}` : 'Consulte';
+      return `<li><span>${esc(cap(DIAS_CURTOS[d.getDay()]))} ${ddmm(d)}${e.nome ? ` · ${esc(e.nome)}` : ''}</span><b>${esc(txt)}</b></li>`;
+    });
+    const algumAberto = datas.some((d) => especial(d) === 'feriado');
+    box.innerHTML = `<p class="especiais__tit">Horários especiais</p>
+      <p class="especiais__sub">${algumAberto ? 'Todas as lojas, com cardápio completo.' : 'Vale para todas as lojas.'}</p>
+      <ul class="horarios">${linhas.join('')}</ul>`;
+  }
+
   function renderLojas() {
+    renderDatasEspeciais();
     $('[data-lojas]').innerHTML = CFG.lojas.map((l) => {
       const st = statusLoja(l);
       return `<article class="loja">
@@ -1190,7 +1222,7 @@
           hasMenuSection: CARDAPIO.map((c) => ({
             '@type': 'MenuSection', name: c.titulo,
             hasMenuItem: c.itens.map((p) => ({
-              '@type': 'MenuItem', name: p.nome, description: p.detalhe, image: `${site}/${p.foto}`,
+              '@type': 'MenuItem', name: p.nome, description: p.detalhe, ...(p.foto ? { image: `${site}/${p.foto}` } : {}),
               offers: { '@type': 'Offer', price: (centavos(p.preco) / 100).toFixed(2), priceCurrency: 'BRL' },
             })),
           })),
@@ -1277,6 +1309,9 @@
     $$('[data-anos]').forEach((el) => { el.textContent = new Date().getFullYear() - 1971; });
     $$('[data-ano]').forEach((el) => { el.textContent = new Date().getFullYear(); });
     if (CFG.cnpj) $$('[data-cnpj]').forEach((el) => { el.textContent = ` · CNPJ ${CFG.cnpj}`; });
+    // nome empresarial + CNPJ no rodapé (Decreto 7.962/2013)
+    const razao = (CFG.privacidade || {}).razaoSocial;
+    if (razao) $$('[data-razao]').forEach((el) => { el.textContent = razao; });
 
     atualizarResumo();
     observarCtaDoHero();

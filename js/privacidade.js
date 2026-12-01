@@ -16,6 +16,7 @@
   if (CFG.cnpj) empresa.push('CNPJ ' + CFG.cnpj);
   if (empresa.length) $('[data-empresa]').textContent = ' (' + empresa.join(', ') + ')';
   if (CFG.cnpj) $$('[data-cnpj]').forEach(function (el) { el.textContent = ' · CNPJ ' + CFG.cnpj; });
+  if (P.razaoSocial) $$('[data-razao]').forEach(function (el) { el.textContent = P.razaoSocial; });
   $$('[data-ano]').forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
   if (P.encarregado) {

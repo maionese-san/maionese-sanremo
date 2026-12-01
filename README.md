@@ -38,7 +38,7 @@ nesta pasta.
 | Tirar/pôr um produto           | `js/cardapio.js` → remova/adicione o objeto do item           |
 | Item que só sai em certos dias | `js/cardapio.js` → `dias: [6, 0]` (0 = domingo … 6 = sábado)  |
 | Mudar horário de uma loja      | `js/config.js` → `lojas[].horarios`                           |
-| Feriado ou dia fechado         | `js/config.js` → `datasEspeciais` (`'feriado'` ou `'fechado'`) |
+| Feriado ou dia fechado         | `js/config.js` → `datasEspeciais` (`'feriado'`, `'fechado'` ou `{ tipo, nome, horario }`) |
 | Trocar o número do WhatsApp    | `js/config.js` → `whatsapp` (só dígitos, com 55 + DDD)        |
 | Esgotado hoje / fora / preço   | a loja faz sozinha no painel: `/admin` (veja abaixo)          |
 | Loja só de balcão              | `js/config.js` → `encomenda: false` na loja                   |
@@ -66,7 +66,10 @@ Cada etapa tem endereço próprio (`#pedido/retirada`, `#pedido/maionese`,
 continua de onde a pessoa parou. Categoria nova no `js/cardapio.js` vira etapa
 sozinha, na ordem do arquivo.
 
-Feriados só entram com cardápio completo se estiverem em `datasEspeciais`. Os
+Feriados só entram com cardápio completo se estiverem em `datasEspeciais`. Uma
+data pode ter horário e nome próprios (`{ tipo: 'feriado', nome: 'Natal', horario:
+['08:00', '14:30'] }`); as datas das próximas 6 semanas aparecem num quadro
+"Horários especiais" acima das lojas. Os
 avisos no pedido e os dados estruturados para o Google também saem desses dois
 arquivos. Não é preciso editar texto em outro lugar.
 
@@ -234,19 +237,37 @@ O que o site faz para cumprir a LGPD (Lei 13.709/2018) e as regras da ANPD
 - **Cardápio:** 6 assados, 6 acompanhamentos, 1 sobremesa (pudim) e 1 congelado
   (bolinho de costela, só no Seminário e no Juvevê). Consumo em casa, não servem no local.
 
+## Confirmado pela loja (01/12/2026, áudios no WhatsApp)
+
+- **Preços** conferidos. Mudaram: frango assado R$ 65, coxa e sobrecoxa R$ 13,90,
+  farofa R$ 17,90, canudinho R$ 23,90. Costela R$ 35 a fatia, costeleta suína
+  R$ 35 a porção (como no catálogo), cupim R$ 38 a porção. Peso aprox.: costela e costeleta 350 g, cupim 330 g.
+- **Pudim** (unidade): pequeno 120 g R$ 12,90, grande 550 g R$ 49. **Bolinho de
+  costela:** R$ 29 a forma com 9 bolinhos (o dono pediu para não falar em gramas).
+- **Encomenda:** não precisa de antecedência ("encomenda na hora, a gente
+  reserva"); nada precisa ser pedido no dia anterior. `antecedenciaMinutos: 0`.
+- **Pagamento** só na retirada, na loja. Não tem pagamento antecipado por Pix.
+- **Fim de ano:** abre 24/12 (8h às 16h), 25/12 (8h às 14h30), 31/12 (8h às
+  14h30) e 1º/01 (8h às 14h), em `datasEspeciais`.
+- **Nome empresarial e CNPJ** para o rodapé e a privacidade (Decreto 7.962/2013).
+- **Volume:** 10 toneladas de maionese por mês.
+- **Fotos:** as dos produtos vieram do catálogo do WhatsApp da loja (1500 px, sem
+  texto), recortadas em 3:2 e salvas em WebP 750×500. Maionese: uma foto por
+  tamanho (`maionese-500g`, `maionese-750g`, `maionese` = 1 kg, que também é a da
+  etapa). O catálogo tem preços/pesos antigos em alguns itens (farofa R$ 17,50,
+  cupim 350 g): valem os do áudio do dono.
+
 ## Pendências para confirmar com o proprietário
 
-- [ ] **Preços.** Foram tirados das imagens do site atual. O texto alternativo
-      das imagens, que é o que o Google lê, tinha preços antigos em 9 dos 15 produtos.
-- [ ] **Pudim e bolinho de costela:** preço, tamanho/peso e foto. Ainda não
-      estão no site porque falta o preço.
-- [ ] **Fotos originais sem texto** (com a agência que fez as artes). As atuais
-      foram recortadas dos cards e as da maionese P/M/G não puderam ser aproveitadas.
-- [ ] **Textos de "Nossa história"**, incluindo "8 a 10 toneladas de maionese por mês".
-- [ ] **CNPJ no rodapé** (`config.js` → `cnpj`), recomendado para venda online
-      (Decreto 7.962/2013).
-- [ ] **LGPD: dados da empresa** para a página de privacidade (`config.js` →
-      `privacidade`): razão social, CNPJ e um e-mail para pedidos sobre dados.
+- [ ] **Fotos do pudim e do bolinho de costela.** Não estão no catálogo do
+      WhatsApp; o dono vai providenciar. Até chegar, o site mostra o logo no lugar.
+      Salvar em `img/produtos/` (WebP 3:2, 750×500) e pôr `foto` no item.
+- [ ] **Fim de ano:** confirmar se 24/12 e 31/12 são todas as lojas e cardápio
+      completo (o site trata os 4 dias como feriado).
+- [ ] **Texto de "Nossa história":** o dono vai escrever um texto novo.
+- [ ] **Nome empresarial:** conferir a grafia exata no cartão CNPJ ("San Remo"
+      ou "Sanremo").
+- [ ] **LGPD: e-mail** para pedidos sobre dados (`config.js` → `privacidade.email`).
 - [ ] **LGPD: encarregado (DPO).** Se a empresa é ME/EPP (agente de pequeno
       porte, Resolução CD/ANPD nº 2/2022), não precisa indicar, basta o canal (o
       WhatsApp já está na página). Se não for, indicar uma pessoa e preencher

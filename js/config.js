@@ -14,12 +14,12 @@ window.SANREMO_CONFIG = {
   whatsapp: '554133696969',
   telefone: '(41) 3369-6969',
   instagram: 'maionesesanremo',
-  cnpj: '', // aparece no rodapé quando preenchido (ex.: '00.000.000/0001-00')
+  cnpj: '50.882.879/0001-10', // aparece no rodapé (vazio = não aparece)
 
   // Página de privacidade (privacidade.html, LGPD). Preencha com os dados do
   // proprietário; campo vazio = a linha não aparece. O CNPJ é o de cima.
   privacidade: {
-    razaoSocial: '', // nome empresarial que consta no CNPJ
+    razaoSocial: 'Maionese San Remo Ltda', // nome empresarial que consta no CNPJ
     encarregado: '', // pessoa que responde pelos dados pessoais (LGPD, art. 41)
     email: '',       // e-mail para pedidos sobre dados pessoais (além do WhatsApp)
   },
@@ -70,11 +70,16 @@ window.SANREMO_CONFIG = {
   horarioFeriado: ['08:00', '14:30'], // null = combinar pelo WhatsApp
 
   // Datas especiais (AAAA-MM-DD):
-  //   'feriado' = abre como feriado (cardápio completo, todas as lojas)
+  //   'feriado' = abre como feriado (cardápio completo, todas as lojas, horarioFeriado)
   //   'fechado' = sem atendimento nesse dia
+  //   { tipo: 'feriado', nome: 'Natal', horario: ['08:00', '16:00'] }
+  //             = feriado com horário próprio; "nome" aparece no pedido e nas lojas
+  // Fim de ano confirmado pela loja em 01/12/2026.
   datasEspeciais: {
-    // '2026-12-24': 'feriado',
-    // '2026-12-25': 'fechado',
+    '2026-12-24': { tipo: 'feriado', nome: 'Véspera de Natal', horario: ['08:00', '16:00'] },
+    '2026-12-25': { tipo: 'feriado', nome: 'Natal', horario: ['08:00', '14:30'] },
+    '2026-12-31': { tipo: 'feriado', nome: 'Véspera de Ano-Novo', horario: ['08:00', '14:30'] },
+    '2027-01-01': { tipo: 'feriado', nome: 'Ano-Novo', horario: ['08:00', '14:00'] },
   },
 
   // Desligada a pedido da loja: o foco é a retirada na loja e a entrega não é
@@ -98,7 +103,7 @@ window.SANREMO_CONFIG = {
   },
 
   diasParaAgendar: 7,      // quantos dias aparecem no "Para quando?"
-  antecedenciaMinutos: 30, // prazo mínimo para pedidos de hoje
+  antecedenciaMinutos: 0,  // prazo mínimo para pedidos de hoje (loja: "encomenda na hora")
 
   // Itens sugeridos no carrinho ("Combina com o seu pedido").
   sugestoes: ['maionese-g', 'farofa', 'canudinho'],

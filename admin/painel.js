@@ -171,7 +171,7 @@
   function htmlProduto(p) {
     const st = statusDe(p.id);
     return `<article class="prod${emVoo[p.id] ? ' salvando' : ''}" data-prod="${esc(p.id)}" data-status="${st}">
-      <img class="prod__foto" src="../${esc(p.foto)}" alt="" width="56" height="56" loading="lazy">
+      ${p.foto ? `<img class="prod__foto" src="../${esc(p.foto)}" alt="" width="56" height="56" loading="lazy">` : '<span class="prod__foto" aria-hidden="true"></span>'}
       <div class="prod__info">
         <h3 class="prod__nome">${esc(p.nome)}</h3>
         <p class="prod__det">${esc(p.detalhe || '')}</p>

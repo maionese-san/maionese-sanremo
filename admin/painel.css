@@ -92,7 +92,7 @@ button, input { font: inherit; }
 .prod.salvando .prod__nome::after {
   content: ' · salvando…'; font-size: .78rem; font-weight: 700; color: var(--texto-suave);
 }
-.prod__foto { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--linha); }
+.prod__foto { display: block; flex-shrink: 0; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--linha); }
 .prod__info { min-width: 0; align-self: center; }
 .prod__nome { font-size: 1.02rem; font-weight: 900; line-height: 1.2; }
 .prod__det { font-size: .85rem; color: var(--texto-suave); }

@@ -366,6 +366,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .produto__foto { border-radius: 12px; overflow: hidden; background: var(--carvao-2); aspect-ratio: 1; }
 .produto__foto img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
 .produto:hover .produto__foto img { transform: scale(1.04); }
+/* produto ainda sem foto: o logo no lugar */
+.produto__foto.sem-foto img { object-fit: contain; padding: 22%; }
+.produto:hover .produto__foto.sem-foto img { transform: none; }
 .produto__info { display: flex; flex-direction: column; min-width: 0; padding: 2px 2px 0 0; }
 .produto__nome { font-weight: 900; font-size: 1.06rem; line-height: 1.25; }
 .produto__detalhe { margin-top: 2px; font-size: .88rem; color: var(--texto-suave); line-height: 1.35; }
@@ -387,6 +390,13 @@ h1, h2, h3, h4, p { margin: 0; }
 .lojas__intro { margin-top: 8px; color: var(--texto-suave); max-width: 44em; }
 .lojas__intro a { color: var(--vinho); font-weight: 800; }
 .lojas__grade { display: grid; gap: 14px; margin-top: 22px; }
+/* horários de feriado / fim de ano (js/config.js → datasEspeciais) */
+.especiais {
+  margin-top: 22px; padding: 16px 18px; max-width: 34rem;
+  background: var(--papel); border-radius: var(--raio); box-shadow: var(--sombra); border-left: 4px solid var(--amarelo);
+}
+.especiais__tit { font-weight: 900; }
+.especiais__sub { margin: 2px 0 8px; font-size: .9rem; color: var(--texto-suave); }
 .loja {
   display: flex; flex-direction: column; gap: 12px; padding: 18px;
   background: var(--papel); border-radius: var(--raio); box-shadow: var(--sombra);
@@ -617,7 +627,8 @@ html:has(body.em-fluxo) { scroll-padding-top: calc(var(--topo-h) + 76px); scroll
   display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center;
   padding: 8px 8px 8px 8px; border: 1px dashed #d9c7ad; border-radius: 14px;
 }
-.sugestao img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.sugestao img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--carvao-2); }
+.item img.sem-foto, .sugestao img.sem-foto { object-fit: contain; padding: 6px; }
 .sugestao b { display: block; font-weight: 800; line-height: 1.2; }
 .sugestao small { color: var(--texto-suave); font-weight: 700; }
 .sugestao .btn-add { font-size: .86rem; }
