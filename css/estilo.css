@@ -342,7 +342,7 @@ h1, h2, h3, h4, p { margin: 0; }
   box-shadow: var(--sombra);
 }
 .destaque__foto { position: relative; background: var(--carvao-2); }
-.destaque__foto img { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 4 / 3; }
+.destaque__foto img { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; } /* no celular, foto mais baixa: título, foto e os 3 tamanhos cabem sem rolar */
 .destaque__info { display: flex; flex-direction: column; justify-content: center; padding: 18px; }
 .tamanhos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .tamanho {
@@ -548,8 +548,6 @@ html:has(body.em-fluxo) { scroll-padding-top: calc(var(--topo-h) + 76px); scroll
 .fluxo__titulo:focus { outline: none; }
 .fluxo__desc { margin-top: 10px; max-width: 40em; color: var(--texto-suave); }
 .fluxo__conteudo { margin-top: 24px; }
-/* etapa sem título visível (destaque da maionese): conteúdo sobe para a foto e os preços aparecerem sem rolar */
-.fluxo--sem-titulo .fluxo__conteudo { margin-top: 14px; }
 /* etapas de formulário ficam numa coluna mais estreita (leitura e toque) */
 .fluxo--estreito .fluxo__conteudo { max-width: 640px; }
 

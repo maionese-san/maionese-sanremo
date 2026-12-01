@@ -346,8 +346,8 @@
     if (p === 'enviar') return { titulo: 'Confira e envie', desc: 'O pedido vai pronto para o WhatsApp da loja. Lá é só tocar em enviar.' };
     if (p === 'enviado') return { titulo: 'Pedido pronto no WhatsApp!', desc: 'Agora é só tocar em enviar na conversa. A loja confirma o pedido e o horário por lá.' };
     const c = categoria(p);
-    // destaque (maionese): sem título nem texto, para a foto e os preços aparecerem sem rolar; o h1 fica para leitor de tela
-    if (c.destaque) return { titulo: c.titulo, desc: '', oculto: true };
+    // destaque (maionese): só o título, sem texto, para a foto e os preços aparecerem logo abaixo
+    if (c.destaque) return { titulo: c.titulo, desc: '' };
     return { titulo: c.titulo, desc: c.descricao || '' };
   }
 
@@ -658,8 +658,6 @@
     sobre.textContent = i === lista.length - 1 ? 'Último passo' : `Passo ${i + 1} de ${lista.length}${cat && cat.sobretitulo ? ` · ${cat.sobretitulo}` : ''}`;
     $('[data-fluxo-check]').hidden = !enviado;
     titulo.textContent = cab.titulo;
-    titulo.classList.toggle('visualmente-oculto', !!cab.oculto);
-    fluxo.classList.toggle('fluxo--sem-titulo', !!cab.oculto);
     const desc = $('[data-fluxo-desc]');
     desc.textContent = cab.desc;
     desc.hidden = !cab.desc;
