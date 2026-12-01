@@ -88,29 +88,43 @@ O push para a Maionese usa o login `maionese-san` do GitHub CLI (`gh`), configur
 só nesta pasta (`git config --local --get-regexp credential`). Para enviar só para
 a Maionese: `git push maionese main`.
 
-Enquanto o site for só para revisão, o `vercel.json` manda `noindex` (fora do Google).
+O `vercel.json` manda `noindex` só nos endereços `*.vercel.app` (revisão e prévias):
+o domínio oficial entra no Google normalmente.
 
 A pasta `proposta/` é a proposta comercial do site, em
 https://maionese-sanremo.vercel.app/proposta/. Ela não faz parte do site: apague
 depois que a proposta for fechada.
 
-## Publicar na Hostinger (site oficial)
+## Domínio oficial na Vercel (maionesesanremo.com.br)
 
-O domínio atual está na Hostinger (servidor `hcdn`, DNS `dns-parking.com`).
+Decidido em 01/12/2026: o domínio aponta para a Vercel (não vai mais para a Hostinger).
+O domínio é registrado no Registro.br; o DNS estava na Hostinger (`dns-parking.com`),
+com o site antigo e o **e-mail do Google** (Google Workspace).
 
-1. Baixe uma cópia do site atual (`public_html`) como backup.
-2. Envie o conteúdo desta pasta para o `public_html` (Gerenciador de Arquivos ou FTP),
-   menos a pasta `proposta/`. O `index.html` novo substitui o antigo. As imagens
-   antigas em `img/` podem ser apagadas depois.
-3. Página 404: no `.htaccess` do `public_html`, acrescente a linha
-   `ErrorDocument 404 /404.html` (sem apagar o que já existe no arquivo).
-   Links antigos do Google ou de anúncios que não existem mais caem nela.
-   Na Vercel não precisa: ela usa o `404.html` sozinha.
-4. Teste no celular: monte um pedido e confira a mensagem que chega no WhatsApp.
-   Abra também um endereço inventado (ex.: `/teste`) para ver a página 404.
-5. Privacidade: no `privacidade.html`, item 5 ("Com quem compartilhamos"), troque
-   a linha da **Vercel** pela **Hostinger** (hospedagem, servidor no Brasil ou onde
-   o plano indicar) e atualize a data do topo.
+Ordem (o e-mail não pode cair):
+
+1. Vercel (conta `maionese-san`) → projeto → Settings → Domains: adicionar
+   `www.maionesesanremo.com.br` (principal, é o canonical do site) e
+   `maionesesanremo.com.br` redirecionando para o `www`.
+2. Vercel → Domains → `maionesesanremo.com.br` → DNS Records: recriar o e-mail
+   **antes** de trocar os servidores DNS:
+   - `MX` `@` → `smtp.google.com`, prioridade `1`
+   - `TXT` `@` → `v=spf1 include:_spf.google.com ~all`
+3. Registro.br → domínio → DNS → "Alterar servidores DNS":
+   `ns1.vercel-dns.com` e `ns2.vercel-dns.com`.
+4. Conferir: site abre com cadeado em `www` e sem `www`, um e-mail de teste chega
+   na caixa da loja, `curl -I https://www.maionesesanremo.com.br` **sem**
+   `X-Robots-Tag`.
+5. Só depois: cancelar o plano da Hostinger (backup do `public_html` antes).
+
+Subdomínio `loja` → cardápio de entrega da ePadoca: criar na Vercel (Name `loja`,
+CNAME ou A com o valor que a ePadoca passar). Registro próprio vence o `*` (curinga)
+que a Vercel cria. Pendente: valor da ePadoca (01/12/2026, na Hostinger o `loja`
+abria só a página padrão).
+
+O registro `autodiscover` (CNAME para o e-mail da Hostinger) não precisa ser
+recriado: o e-mail da loja é do Google. Se a Hostinger tiver outros registros na
+zona (ex.: `google-site-verification`), recriar também.
 
 ## Google Ads
 
@@ -190,8 +204,6 @@ com o `js/cardapio.js` e o painel não salva até alguém reativar no dashboard.
   Providers → *Allow new users to sign up*). Só o e-mail do painel é admin.
   O site usa só a chave pública (`publishable`); escrita é barrada pelo RLS.
 - **Não publicados:** `README.md` e `supabase/` (`.vercelignore`).
-- **Hostinger:** os cabeçalhos do `vercel.json` não valem lá. Na mudança,
-  repetir em `.htaccess` e não subir `.git/`, `supabase/`, `README.md` nem `proposta/`.
 - **Pedido:** o total vai calculado pelo navegador e o cliente pode editar a
   mensagem antes de enviar. A loja confere preços e total no WhatsApp.
 
