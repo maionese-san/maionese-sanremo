@@ -319,7 +319,14 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 
 /* foto: a borda se dissolve no fundo (a foto tem fundo preto) */
-.hero__foto { order: 1; margin: 20px -16px 0; }
+.hero__foto { order: 1; margin: 20px -16px 0; position: relative; }
+/* selo "A melhor maionese do Brasil" (SVG no index.html), por cima da foto */
+.hero__selo {
+  position: absolute; right: 17%; bottom: 18%; width: clamp(90px, 16%, 124px); height: auto;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
+  animation: selo .7s cubic-bezier(.2, .9, .3, 1.3) .9s both;
+}
+@keyframes selo { from { opacity: 0; transform: scale(.6) rotate(-14deg); } }
 .hero__foto img {
   width: 100%;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 72%, transparent);
@@ -792,9 +799,9 @@ html:has(body.em-fluxo) { scroll-padding-top: calc(var(--topo-h) + 76px); scroll
   /* foto sangra até a borda direita da tela (no máximo 160px além do container) */
   .hero__foto { order: 0; margin: 0 max(calc((min(var(--largura), 100vw - 32px) - 100vw) / 2), -160px) 0 0; }
   .hero__foto img {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 22%), linear-gradient(to bottom, transparent, #000 12%, #000 78%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 86%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 78%, transparent);
     -webkit-mask-composite: source-in;
-    mask-image: linear-gradient(to right, transparent, #000 22%), linear-gradient(to bottom, transparent, #000 12%, #000 78%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 22%, #000 86%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 78%, transparent);
     mask-composite: intersect;
   }
   .hero__fatos li { padding: 0 24px; }
