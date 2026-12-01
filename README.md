@@ -250,6 +250,7 @@ O que o site faz para cumprir a LGPD (Lei 13.709/2018) e as regras da ANPD
 - **Fim de ano:** abre 24/12 (8h às 16h), 25/12 (8h às 14h30), 31/12 (8h às
   14h30) e 1º/01 (8h às 14h), em `datasEspeciais`.
 - **Nome empresarial e CNPJ** para o rodapé e a privacidade (Decreto 7.962/2013).
+  Grafia "San Remo", separado, como no logo.
 - **Volume:** 10 toneladas de maionese por mês.
 - **Fotos:** as dos produtos vieram do catálogo do WhatsApp da loja (1500 px, sem
   texto), recortadas em 3:2 e salvas em WebP 750×500. Maionese: uma foto por
@@ -264,9 +265,8 @@ O que o site faz para cumprir a LGPD (Lei 13.709/2018) e as regras da ANPD
       Salvar em `img/produtos/` (WebP 3:2, 750×500) e pôr `foto` no item.
 - [ ] **Fim de ano:** confirmar se 24/12 e 31/12 são todas as lojas e cardápio
       completo (o site trata os 4 dias como feriado).
-- [ ] **Texto de "Nossa história":** o dono vai escrever um texto novo.
-- [ ] **Nome empresarial:** conferir a grafia exata no cartão CNPJ ("San Remo"
-      ou "Sanremo").
+- [ ] **Texto de "Nossa história":** o dono vai escrever um texto novo (ainda
+      não mandou; o site segue com o texto atual).
 - [ ] **LGPD: e-mail** para pedidos sobre dados (`config.js` → `privacidade.email`).
 - [ ] **LGPD: encarregado (DPO).** Se a empresa é ME/EPP (agente de pequeno
       porte, Resolução CD/ANPD nº 2/2022), não precisa indicar, basta o canal (o
